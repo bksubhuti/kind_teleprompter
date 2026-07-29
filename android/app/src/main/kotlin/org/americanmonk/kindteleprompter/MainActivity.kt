@@ -1,4 +1,4 @@
-package org.americanmonk.kind_teleprompter
+package org.americanmonk.kindteleprompter
 
 import android.content.Context
 import android.media.AudioDeviceInfo
@@ -9,7 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 import cl.puntito.simple_pip_mode.PipCallbackHelperActivityWrapper
 
 class MainActivity: PipCallbackHelperActivityWrapper() {
-    private val CHANNEL = "org.americanmonk.kind_teleprompter/audio_devices"
+    private val CHANNEL = "org.americanmonk.kindteleprompter/audio_devices"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

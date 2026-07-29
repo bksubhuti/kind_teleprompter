@@ -8,7 +8,7 @@
 PRODUCT_NAME = free_floating_prompter
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.freeFloatingPrompter
+PRODUCT_BUNDLE_IDENTIFIER = org.americanmonk.kindteleprompter
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 org.americanmonk. All rights reserved.

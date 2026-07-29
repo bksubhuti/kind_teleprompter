@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 /// via platform channel to Android's AudioManager.
 class ExternalMicService {
   static const _channel =
-      MethodChannel('org.americanmonk.kind_teleprompter/audio_devices');
+      MethodChannel('org.americanmonk.kindteleprompter/audio_devices');
 
   Timer? _pollTimer;
   bool _hasExternalMic = false;

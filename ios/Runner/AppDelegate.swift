@@ -10,7 +10,7 @@ import AVFoundation
   ) -> Bool {
     if let window = self.window,
        let controller = window.rootViewController as? FlutterViewController {
-        let audioChannel = FlutterMethodChannel(name: "org.americanmonk.kind_teleprompter/audio_devices",
+        let audioChannel = FlutterMethodChannel(name: "org.americanmonk.kindteleprompter/audio_devices",
                                                 binaryMessenger: controller.binaryMessenger)
         audioChannel.setMethodCallHandler({ (call: FlutterMethodCall, result: @escaping FlutterResult) -> Void in
             let session = AVAudioSession.sharedInstance()
