@@ -1,0 +1,123 @@
+import 'dart:convert';
+
+class PrompterSettings {
+  double fontSize;
+  double scrollSpeed; // pixels per second or auto-scroll factor
+  double opacity; // 0.1 to 1.0
+  bool isMirrored;
+  bool isVoiceActivated;
+  int textColorHex;
+  int backgroundColorHex;
+  int lookaheadWords; // 1-10 words to look ahead for voice matching
+  int matchStrictness; // 1-3 consecutive words required to match
+  int scrollAlignment; // 10, 20, 30, 40 (percentage from top)
+
+  // Camera Settings
+  String cameraResolution; // 'low', 'medium', 'high', 'max'
+  bool cameraEnableAudio; // true / false
+  String cameraLensDirection; // 'front', 'back'
+
+  // Speech Settings
+  String speechLanguage; // e.g. 'en-us', 'es-es', 'si-lk'
+  bool useSystemSttOnAndroid; // true (Apple/Google) or false (Vosk)
+
+  PrompterSettings({
+    this.fontSize = 24.0,
+    this.scrollSpeed = 30.0,
+    this.opacity = 0.8,
+    this.isMirrored = false,
+    this.isVoiceActivated = true,
+    this.textColorHex = 0xFFFFFFFF,
+    this.backgroundColorHex = 0xCC000000,
+    this.lookaheadWords = 5,
+    this.matchStrictness = 2,
+    this.scrollAlignment = 20,
+    this.cameraResolution = 'high',
+    this.cameraEnableAudio = true,
+    this.cameraLensDirection = 'front',
+    this.speechLanguage = 'en-us',
+    this.useSystemSttOnAndroid = false,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'fontSize': fontSize,
+      'scrollSpeed': scrollSpeed,
+      'opacity': opacity,
+      'isMirrored': isMirrored,
+      'isVoiceActivated': isVoiceActivated,
+      'textColorHex': textColorHex,
+      'backgroundColorHex': backgroundColorHex,
+      'lookaheadWords': lookaheadWords,
+      'matchStrictness': matchStrictness,
+      'scrollAlignment': scrollAlignment,
+      'cameraResolution': cameraResolution,
+      'cameraEnableAudio': cameraEnableAudio,
+      'cameraLensDirection': cameraLensDirection,
+      'speechLanguage': speechLanguage,
+      'useSystemSttOnAndroid': useSystemSttOnAndroid,
+    };
+  }
+
+  factory PrompterSettings.fromMap(Map<String, dynamic> map) {
+    return PrompterSettings(
+      fontSize: (map['fontSize'] as num?)?.toDouble() ?? 24.0,
+      scrollSpeed: (map['scrollSpeed'] as num?)?.toDouble() ?? 30.0,
+      opacity: (map['opacity'] as num?)?.toDouble() ?? 0.8,
+      isMirrored: map['isMirrored'] as bool? ?? false,
+      isVoiceActivated: map['isVoiceActivated'] as bool? ?? true,
+      textColorHex: map['textColorHex'] as int? ?? 0xFFFFFFFF,
+      backgroundColorHex: map['backgroundColorHex'] as int? ?? 0xCC000000,
+      lookaheadWords: map['lookaheadWords'] as int? ?? 5,
+      matchStrictness: map['matchStrictness'] as int? ?? 2,
+      scrollAlignment: map['scrollAlignment'] as int? ?? 20,
+      cameraResolution: map['cameraResolution'] as String? ?? 'high',
+      cameraEnableAudio: map['cameraEnableAudio'] as bool? ?? true,
+      cameraLensDirection: map['cameraLensDirection'] as String? ?? 'front',
+      speechLanguage: map['speechLanguage'] as String? ?? 'en-us',
+      useSystemSttOnAndroid: map['useSystemSttOnAndroid'] as bool? ?? false,
+    );
+  }
+
+  String toJson() => json.encode(toMap());
+
+  factory PrompterSettings.fromJson(String source) =>
+      PrompterSettings.fromMap(json.decode(source));
+
+  PrompterSettings copyWith({
+    double? fontSize,
+    double? scrollSpeed,
+    double? opacity,
+    bool? isMirrored,
+    bool? isVoiceActivated,
+    int? textColorHex,
+    int? backgroundColorHex,
+    int? lookaheadWords,
+    int? matchStrictness,
+    int? scrollAlignment,
+    String? cameraResolution,
+    bool? cameraEnableAudio,
+    String? cameraLensDirection,
+    String? speechLanguage,
+    bool? useSystemSttOnAndroid,
+  }) {
+    return PrompterSettings(
+      fontSize: fontSize ?? this.fontSize,
+      scrollSpeed: scrollSpeed ?? this.scrollSpeed,
+      opacity: opacity ?? this.opacity,
+      isMirrored: isMirrored ?? this.isMirrored,
+      isVoiceActivated: isVoiceActivated ?? this.isVoiceActivated,
+      textColorHex: textColorHex ?? this.textColorHex,
+      backgroundColorHex: backgroundColorHex ?? this.backgroundColorHex,
+      lookaheadWords: lookaheadWords ?? this.lookaheadWords,
+      matchStrictness: matchStrictness ?? this.matchStrictness,
+      scrollAlignment: scrollAlignment ?? this.scrollAlignment,
+      cameraResolution: cameraResolution ?? this.cameraResolution,
+      cameraEnableAudio: cameraEnableAudio ?? this.cameraEnableAudio,
+      cameraLensDirection: cameraLensDirection ?? this.cameraLensDirection,
+      speechLanguage: speechLanguage ?? this.speechLanguage,
+      useSystemSttOnAndroid:
+          useSystemSttOnAndroid ?? this.useSystemSttOnAndroid,
+    );
+  }
+}

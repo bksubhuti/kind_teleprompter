@@ -1,0 +1,468 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+import '../models/prompter_settings.dart';
+import '../services/storage_service.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late PrompterSettings _settings;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final s = await StorageService.loadSettings();
+    setState(() {
+      _settings = s;
+      _isLoading = false;
+    });
+  }
+
+  void _updateSettings(VoidCallback fn) {
+    setState(fn);
+    _saveSettings(); // auto-save fire-and-forget
+  }
+
+  void _saveSettings() {
+    StorageService.saveSettings(_settings);
+  }
+
+  Future<void> _requestPermissions() async {
+    final micStatus = await Permission.microphone.request();
+    final cameraStatus = await Permission.camera.request();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Mic: ${micStatus.isGranted ? "Granted" : "Denied"} | '
+            'Camera: ${cameraStatus.isGranted ? "Granted" : "Denied"}',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF121212),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF121212),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text(
+          'Settings',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16.0),
+        children: [
+          // Camera Settings Section
+          _buildSectionHeader('Camera Settings'),
+          Card(
+            color: const Color(0xFF1E1E1E),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  title: const Text(
+                    'Enable Audio on Video',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: const Text(
+                    'Record audio with video. May conflict with voice tracking on some devices.',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  value: _settings.cameraEnableAudio,
+                  activeTrackColor: Colors.amberAccent.withValues(alpha: 0.5),
+                  activeColor: Colors.amberAccent,
+                  onChanged: (val) {
+                    _updateSettings(() {
+                      _settings.cameraEnableAudio = val;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                ListTile(
+                  title: const Text(
+                    'Default Camera',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  trailing: DropdownButton<String>(
+                    value: _settings.cameraLensDirection,
+                    dropdownColor: const Color(0xFF2E2E2E),
+                    style: const TextStyle(color: Colors.amberAccent),
+                    underline: const SizedBox(),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'front',
+                        child: Text('Front Camera'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'back',
+                        child: Text('Back Camera'),
+                      ),
+                    ],
+                    onChanged: (String? newValue) {
+                      if (newValue != null) {
+                        _updateSettings(() {
+                          _settings.cameraLensDirection = newValue;
+                        });
+                      }
+                    },
+                  ),
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                ListTile(
+                  title: const Text(
+                    'Video Resolution',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  trailing: DropdownButton<String>(
+                    value: _settings.cameraResolution,
+                    dropdownColor: const Color(0xFF2E2E2E),
+                    style: const TextStyle(color: Colors.amberAccent),
+                    underline: const SizedBox(),
+                    items: const [
+                      DropdownMenuItem(value: 'low', child: Text('Low')),
+                      DropdownMenuItem(value: 'medium', child: Text('Medium')),
+                      DropdownMenuItem(value: 'high', child: Text('High')),
+                      DropdownMenuItem(value: 'max', child: Text('Max')),
+                    ],
+                    onChanged: (String? newValue) {
+                      if (newValue != null) {
+                        _updateSettings(() {
+                          _settings.cameraResolution = newValue;
+                        });
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Display Preferences
+          _buildSectionHeader('Display Defaults'),
+          Card(
+            color: const Color(0xFF1E1E1E),
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text(
+                    'Default Font Size',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    '${_settings.fontSize.toInt()} pt',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  trailing: SizedBox(
+                    width: 140,
+                    child: Slider(
+                      value: _settings.fontSize.clamp(14.0, 50.0),
+                      min: 14.0,
+                      max: 50.0,
+                      activeColor: Colors.amberAccent,
+                      onChanged: (val) {
+                        _updateSettings(() {
+                          _settings.fontSize = val;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                ListTile(
+                  title: const Text(
+                    'Overlay Opacity',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    '${(_settings.opacity * 100).toInt()}%',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  trailing: SizedBox(
+                    width: 140,
+                    child: Slider(
+                      value: _settings.opacity.clamp(0.2, 1.0),
+                      min: 0.2,
+                      max: 1.0,
+                      activeColor: Colors.lightBlueAccent,
+                      onChanged: (val) {
+                        _updateSettings(() {
+                          _settings.opacity = val;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                ListTile(
+                  title: const Text(
+                    'Reading Position',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    '${_settings.scrollAlignment}% from top',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  trailing: SizedBox(
+                    width: 140,
+                    child: Slider(
+                      value: _settings.scrollAlignment.toDouble(),
+                      min: 10,
+                      max: 40,
+                      divisions: 3, // 10, 20, 30, 40
+                      activeColor: Colors.amberAccent,
+                      onChanged: (val) {
+                        _updateSettings(() {
+                          _settings.scrollAlignment = val.toInt();
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Speech Tracking Settings
+          _buildSectionHeader('Speech Tracking Settings'),
+          Card(
+            color: const Color(0xFF1E1E1E),
+            child: Column(
+              children: [
+                if (Platform.isAndroid) ...[
+                  SwitchListTile(
+                    title: const Text(
+                      'Use System Speech Engine',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: const Text(
+                      'Use Google/Samsung engine (Online) instead of Vosk (Offline)',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                    value: _settings.useSystemSttOnAndroid,
+                    activeTrackColor: Colors.amberAccent.withValues(alpha: 0.5),
+                    activeColor: Colors.amberAccent,
+                    onChanged: (val) {
+                      _updateSettings(() {
+                        _settings.useSystemSttOnAndroid = val;
+                      });
+                    },
+                  ),
+                  const Divider(color: Colors.white12, height: 1),
+                ],
+                if (Platform.isIOS || _settings.useSystemSttOnAndroid) ...[
+                  ListTile(
+                    title: const Text(
+                      'Speech Language',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: const Text(
+                      'For System Speech Engine',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                    trailing: DropdownButton<String>(
+                      value: _settings.speechLanguage,
+                      dropdownColor: const Color(0xFF2E2E2E),
+                      style: const TextStyle(color: Colors.amberAccent),
+                      underline: const SizedBox(),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'en-us',
+                          child: Text('English (US)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'si-lk',
+                          child: Text('Sinhala (LK)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'es-es',
+                          child: Text('Spanish (ES)'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'fr-fr',
+                          child: Text('French (FR)'),
+                        ),
+                      ],
+                      onChanged: (String? newValue) {
+                        if (newValue != null) {
+                          _updateSettings(() {
+                            _settings.speechLanguage = newValue;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  const Divider(color: Colors.white12, height: 1),
+                ],
+                SwitchListTile(
+                  title: const Text(
+                    'Voice Auto-Scroll Enabled by Default',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  value: _settings.isVoiceActivated,
+                  activeTrackColor: Colors.amberAccent.withValues(alpha: 0.5),
+                  activeColor: Colors.amberAccent,
+                  onChanged: (val) {
+                    _updateSettings(() {
+                      _settings.isVoiceActivated = val;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                ListTile(
+                  title: const Text(
+                    'Voice Lookahead Words',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    '${_settings.lookaheadWords} words ahead',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  trailing: SizedBox(
+                    width: 140,
+                    child: Slider(
+                      value: _settings.lookaheadWords.toDouble(),
+                      min: 1,
+                      max: 10,
+                      divisions: 9,
+                      activeColor: Colors.lightBlueAccent,
+                      label: '${_settings.lookaheadWords}',
+                      onChanged: (val) {
+                        _updateSettings(() {
+                          _settings.lookaheadWords = val.round();
+                        });
+                      },
+                    ),
+                  ),
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                ListTile(
+                  title: const Text(
+                    'Match Strictness',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: Text(
+                    'Require ${_settings.matchStrictness} consecutive words to match',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  trailing: SizedBox(
+                    width: 140,
+                    child: Slider(
+                      value: _settings.matchStrictness.toDouble(),
+                      min: 1,
+                      max: 3,
+                      divisions: 2,
+                      activeColor: Colors.lightBlueAccent,
+                      label: '${_settings.matchStrictness}',
+                      onChanged: (val) {
+                        _updateSettings(() {
+                          _settings.matchStrictness = val.round();
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Device Permissions Section
+          _buildSectionHeader('Device Permissions'),
+          Card(
+            color: const Color(0xFF1E1E1E),
+            child: ListTile(
+              leading: const Icon(Icons.security, color: Colors.amberAccent),
+              title: const Text(
+                'Grant Mic & Camera Permissions',
+                style: TextStyle(color: Colors.white),
+              ),
+              subtitle: const Text(
+                'Enables microphone access for voice tracking and camera access for recording.',
+                style: TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+              trailing: const Icon(
+                Icons.arrow_forward_ios,
+                size: 14,
+                color: Colors.white54,
+              ),
+              onTap: _requestPermissions,
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // About Section
+          _buildSectionHeader('About'),
+          Card(
+            color: const Color(0xFF1E1E1E),
+            child: ListTile(
+              leading: const Icon(
+                Icons.info_outline,
+                color: Colors.amberAccent,
+              ),
+              title: const Text(
+                'Open Source Licenses',
+                style: TextStyle(color: Colors.white),
+              ),
+              trailing: const Icon(
+                Icons.arrow_forward_ios,
+                size: 14,
+                color: Colors.white54,
+              ),
+              onTap: () {
+                showLicensePage(
+                  context: context,
+                  applicationName: 'Kind Teleprompter',
+                  applicationVersion: '1.0.0',
+                  applicationLegalese: '\u00a9 2026 Bhante Subhuti',
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title.toUpperCase(),
+        style: const TextStyle(
+          color: Colors.amberAccent,
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+          letterSpacing: 1.1,
+        ),
+      ),
+    );
+  }
+}
