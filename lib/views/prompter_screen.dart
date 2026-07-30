@@ -5,6 +5,8 @@ import 'package:camera/camera.dart';
 import 'package:gallery_saver_plus/gallery_saver.dart';
 import 'package:simple_pip_mode/simple_pip.dart';
 import 'package:simple_pip_mode/pip_widget.dart';
+import 'dart:io';
+import '../pip/ios_pip.dart';
 import '../models/script.dart';
 import '../models/script_word.dart';
 import '../models/prompter_settings.dart';
@@ -65,6 +67,15 @@ class _PrompterScreenState extends State<PrompterScreen>
     WidgetsBinding.instance.addObserver(this);
     _loadSettingsAndInit();
     _initExternalMicDetection();
+    
+    _scrollController.addListener(() {
+      if (Platform.isIOS) {
+        if (_scrollController.hasClients && _scrollController.position.maxScrollExtent > 0) {
+          double progress = _scrollController.offset / _scrollController.position.maxScrollExtent;
+          IOSPip.updateProgress(progress);
+        }
+      }
+    });
   }
 
   void _initExternalMicDetection() {
@@ -670,7 +681,22 @@ class _PrompterScreenState extends State<PrompterScreen>
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (!Platform.isIOS)
+                if (Platform.isIOS)
+                  CircleAvatar(
+                    backgroundColor: Colors.black54,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.picture_in_picture_alt,
+                        color: Colors.white,
+                      ),
+                      onPressed: () {
+                        IOSPip.updateText(widget.script.content);
+                        IOSPip.startPiP();
+                      },
+                      tooltip: 'Enter PiP Mode',
+                    ),
+                  )
+                else
                   CircleAvatar(
                     backgroundColor: Colors.black54,
                     child: IconButton(
