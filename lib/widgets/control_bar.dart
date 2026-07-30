@@ -47,6 +47,7 @@ class ControlBar extends StatefulWidget {
 class _ControlBarState extends State<ControlBar>
     with SingleTickerProviderStateMixin {
   bool _isModeExpanded = false;
+  bool _isCollapsed = false;
   late AnimationController _animController;
   late Animation<double> _expandAnimation;
 
@@ -128,15 +129,37 @@ class _ControlBarState extends State<ControlBar>
 
   @override
   Widget build(BuildContext context) {
+    if (_isCollapsed) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.85),
+            shape: BoxShape.circle,
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black45,
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: IconButton(
+            icon: const Icon(Icons.visibility, color: Colors.white70),
+            onPressed: () {
+              setState(() => _isCollapsed = false);
+            },
+            tooltip: 'Show Controls',
+          ),
+        ),
+      );
+    }
+
     final barDecoration = BoxDecoration(
       color: Colors.black.withValues(alpha: 0.85),
       borderRadius: BorderRadius.circular(16),
       boxShadow: const [
-        BoxShadow(
-          color: Colors.black45,
-          blurRadius: 10,
-          offset: Offset(0, 4),
-        ),
+        BoxShadow(color: Colors.black45, blurRadius: 10, offset: Offset(0, 4)),
       ],
     );
 
@@ -182,118 +205,153 @@ class _ControlBarState extends State<ControlBar>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Top row: mode button + controls
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minWidth: MediaQuery.of(context).size.width - 56,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      // Mode selector button (taps to expand list upward)
-                      _buildModeToggleButton(),
-
-                      // Record Video Button
-                      if (widget.hasCamera)
-                        IconButton(
-                          icon: Icon(
-                            widget.isRecording ? Icons.stop : Icons.circle,
-                            color: Colors.red,
-                            size: 30,
-                          ),
-                          onPressed: widget.onToggleRecording,
-                          tooltip: widget.isRecording
-                              ? 'Stop Recording'
-                              : 'Record Video',
+              Row(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: (MediaQuery.of(context).size.width - 104)
+                              .clamp(0.0, 512.0),
                         ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            // Mode selector button (taps to expand list upward)
+                            _buildModeToggleButton(),
 
-                      // Pause Video Recording Button
-                      if (widget.hasCamera && widget.isRecording)
-                        IconButton(
-                          icon: Icon(
-                            widget.isRecordingPaused
-                                ? Icons.play_arrow
-                                : Icons.pause,
-                            color: Colors.amberAccent,
-                            size: 30,
-                          ),
-                          onPressed: widget.onTogglePauseRecording,
-                          tooltip: widget.isRecordingPaused
-                              ? 'Resume Recording'
-                              : 'Pause Recording',
-                        ),
+                            // Record Video Button
+                            if (widget.hasCamera)
+                              IconButton(
+                                icon: Icon(
+                                  widget.isRecording
+                                      ? Icons.stop
+                                      : Icons.circle,
+                                  color: Colors.red,
+                                  size: 30,
+                                ),
+                                onPressed: widget.onToggleRecording,
+                                tooltip: widget.isRecording
+                                    ? 'Stop Recording'
+                                    : 'Record Video',
+                              ),
 
-                      // Switch Camera Button
-                      if (widget.hasCamera)
-                        IconButton(
-                          icon: const Icon(
-                            Icons.flip_camera_ios,
-                            color: Colors.white54,
-                          ),
-                          onPressed: widget.onSwitchCamera,
-                          tooltip: 'Switch Camera',
-                        ),
+                            // Pause Video Recording Button
+                            if (widget.hasCamera && widget.isRecording)
+                              IconButton(
+                                icon: Icon(
+                                  widget.isRecordingPaused
+                                      ? Icons.play_arrow
+                                      : Icons.pause,
+                                  color: Colors.amberAccent,
+                                  size: 30,
+                                ),
+                                onPressed: widget.onTogglePauseRecording,
+                                tooltip: widget.isRecordingPaused
+                                    ? 'Resume Recording'
+                                    : 'Pause Recording',
+                              ),
 
-                      // Font Size adjustment
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon:
-                                const Icon(Icons.remove, color: Colors.white),
-                            onPressed: () {
-                              if (widget.fontSize > 14) {
-                                widget.onFontSizeChanged(widget.fontSize - 2);
-                              }
-                            },
-                            tooltip: 'Decrease Font Size',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                          Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 4),
-                            child: Text(
-                              '${widget.fontSize.toInt()}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                            // Switch Camera Button
+                            if (widget.hasCamera)
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.flip_camera_ios,
+                                  color: Colors.white54,
+                                ),
+                                onPressed: widget.onSwitchCamera,
+                                tooltip: 'Switch Camera',
+                              ),
+
+                            // Font Size adjustment
+                            PopupMenuButton<double>(
+                              initialValue: widget.fontSize,
+                              tooltip: 'Font Size',
+                              color: const Color(0xFF2E2E2E),
+                              onSelected: widget.onFontSizeChanged,
+                              itemBuilder: (context) {
+                                return [
+                                      14,
+                                      16,
+                                      18,
+                                      20,
+                                      22,
+                                      24,
+                                      28,
+                                      32,
+                                      36,
+                                      40,
+                                      48,
+                                      56,
+                                      60,
+                                    ]
+                                    .map(
+                                      (size) => PopupMenuItem<double>(
+                                        value: size.toDouble(),
+                                        child: Text(
+                                          'Size $size',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList();
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.text_fields,
+                                    color: Colors.white54,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${widget.fontSize.toInt()}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.arrow_drop_down,
+                                    color: Colors.white54,
+                                    size: 16,
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.add, color: Colors.white),
-                            onPressed: () {
-                              if (widget.fontSize < 60) {
-                                widget.onFontSizeChanged(widget.fontSize + 2);
-                              }
-                            },
-                            tooltip: 'Increase Font Size',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                        ],
-                      ),
 
-                      // Mirror Text toggle
-                      IconButton(
-                        icon: Icon(
-                          Icons.flip,
-                          color: widget.isMirrored
-                              ? Colors.amberAccent
-                              : Colors.white54,
+                            // Mirror Text toggle
+                            IconButton(
+                              icon: Icon(
+                                Icons.flip,
+                                color: widget.isMirrored
+                                    ? Colors.amberAccent
+                                    : Colors.white54,
+                              ),
+                              onPressed: widget.onToggleMirror,
+                              tooltip: 'Mirror Display',
+                            ),
+                          ],
                         ),
-                        onPressed: widget.onToggleMirror,
-                        tooltip: 'Mirror Display',
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  // Collapse Controls button
+                  IconButton(
+                    icon: const Icon(
+                      Icons.visibility_off,
+                      color: Colors.white54,
+                    ),
+                    onPressed: () => setState(() => _isCollapsed = true),
+                    tooltip: 'Hide Controls',
+                  ),
+                ],
               ),
-
               // Sliders for Speed & Opacity
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -427,8 +485,7 @@ class _ControlBarState extends State<ControlBar>
                 ),
               ),
               const SizedBox(width: 16),
-              if (isActive)
-                Icon(Icons.check_circle, color: color, size: 18),
+              if (isActive) Icon(Icons.check_circle, color: color, size: 18),
             ],
           ),
         ),

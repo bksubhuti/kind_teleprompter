@@ -15,24 +15,19 @@ class StorageService {
       final defaultScripts = [
         Script(
           id: '1',
-          title: '🎤 Welcome & Voice Commands Demo',
-          content: '''Welcome to the Free Floating Voice Teleprompter!
+          title: '🎤 Welcome & Features Demo',
+          content: '''Welcome to Kind Teleprompter!
 
 This teleprompter is designed to follow your spoken voice in real time as you record videos.
 
-You can say:
-- "START" or "PLAY" to start auto scrolling.
-- "PAUSE" or "STOP" to pause scrolling.
-- "FASTER" or "SLOWER" to adjust speed.
+Simply read your script aloud! The completely offline voice tracking engine matches your spoken words and automatically keeps your script aligned right where you are reading.
 
-Or simply read your script aloud! The voice tracking engine matches your spoken words and automatically keeps your script aligned right where you are reading.
-
-Features included:
-1. Floating overlay window over your camera app.
-2. Built-in HD Video Recorder.
-3. Customizable text font size, background opacity, and color.
-4. Horizontal mirror mode for beam splitter rigs.
-5. Gemini AI speech optimization.
+Available Features:
+1. Completely Offline Voice Tracking for privacy and reliability.
+2. Built-in Video Recorder with front and back camera support.
+3. Adjustable Video Resolution settings.
+4. Customizable text display (Font Size, Overlay Opacity, and Reading Position).
+5. Advanced voice tracking controls (Lookahead Words and Match Strictness).
 
 Try reading this sentence now to watch the voice tracking in action!''',
           createdAt: DateTime.now(),
@@ -40,19 +35,14 @@ Try reading this sentence now to watch the voice tracking in action!''',
         ),
         Script(
           id: '2',
-          title: '🎬 Product Presentation Script',
-          content: '''Hello everyone and welcome to today's update.
-
-Today I am thrilled to introduce our new voice activated floating teleprompter application.
-
-Whether you are creating content for YouTube, TikTok, or professional broadcasts, this tool allows you to read your script fluently without taking your eyes off the lens.
-
-Key highlights include:
-- Zero-lag real-time voice detection.
-- Adjustable floating window on top of any video recording app.
-- Gemini AI integration for smart speech analysis.
-
-Thank you for watching and let's get started!''',
+          title: '🧘 Loving-Kindness: 11 Life-Changing Benefits',
+          content: '''
+You should practice loving-kindness because you will get many benefits. The Buddha said there were eleven benefits, but these are the most important ones to know.
+First, your daily rest completely changes. When you cultivate genuine goodwill toward all beings, you fall asleep easily, wake up feeling refreshed, and no longer suffer from nightmares or restless thoughts.
+Second, your connection with the world around you changes. Human beings will naturally love and trust you, and non-human beings will feel calm and safe in your presence. On top of that, mind-made protections arise to one with a mind steeped in love.
+Third, your mind and body reflect this inner peace. Your mental focus sharpens, allowing you to enter deep concentration with ease. Your facial expression becomes radiant and serene, putting everyone around you at ease.
+Finally, when the end of your life approaches, you pass away without confusion, remaining peaceful and mindful. Because of that serene state of mind, you set up a happy rebirth in a peaceful, heavenly realm.
+Start cultivating goodwill today—for yourself, for those you love, and for all beings everywhere.''',
           createdAt: DateTime.now(),
           updatedAt: DateTime.now(),
         ),

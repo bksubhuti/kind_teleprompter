@@ -37,19 +37,16 @@ class ScriptWord {
 
       if (line.isEmpty) {
         // Blank line → paragraph separator (skip token)
-        // Only add one break token per gap
-        if (words.isNotEmpty && !words.last.isBreak) {
-          words.add(
-            ScriptWord(
-              word: '',
-              clean: '',
-              skip: true,
-              isBreak: true,
-              paragraphIndex: paragraphIndex,
-            ),
-          );
-          paragraphIndex++;
-        }
+        words.add(
+          ScriptWord(
+            word: '',
+            clean: '',
+            skip: true,
+            isBreak: true,
+            paragraphIndex: paragraphIndex,
+          ),
+        );
+        paragraphIndex++;
         continue;
       }
 
@@ -80,8 +77,19 @@ class ScriptWord {
         );
       }
 
-      // After each non-empty line, if next line is also non-empty,
-      // they're in the same paragraph (paragraphIndex stays the same)
+      // Add a line break after every non-empty line (except the last one)
+      if (p < paragraphs.length - 1) {
+        words.add(
+          ScriptWord(
+            word: '',
+            clean: '',
+            skip: true,
+            isBreak: true,
+            paragraphIndex: paragraphIndex,
+          ),
+        );
+        paragraphIndex++;
+      }
     }
 
     return words;

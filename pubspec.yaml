@@ -41,6 +41,7 @@ dependencies:
   gallery_saver_plus: ^3.2.9
   simple_pip_mode: ^1.1.0
   speech_to_text: ^7.4.0
+  share_plus: ^13.3.0
 dependency_overrides:
   http: ^1.4.0
   permission_handler: ^11.4.0

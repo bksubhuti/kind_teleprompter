@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/script.dart';
 import '../services/storage_service.dart';
 import 'script_editor_screen.dart';
@@ -230,6 +231,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.share,
+                                            size: 18,
+                                            color: Colors.blueAccent,
+                                          ),
+                                          onPressed: () {
+                                            Share.share(
+                                              '${script.title}\n\n${script.content}',
+                                              subject: script.title,
+                                            );
+                                          },
                                         ),
                                         IconButton(
                                           icon: const Icon(

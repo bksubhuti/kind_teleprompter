@@ -254,6 +254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: const Color(0xFF1E1E1E),
             child: Column(
               children: [
+                /*
                 if (Platform.isAndroid) ...[
                   SwitchListTile(
                     title: const Text(
@@ -319,6 +320,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const Divider(color: Colors.white12, height: 1),
                 ],
+                */
                 SwitchListTile(
                   title: const Text(
                     'Voice Auto-Scroll Enabled by Default',

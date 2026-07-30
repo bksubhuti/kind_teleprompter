@@ -5,6 +5,9 @@ import 'views/home_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Hide system UI for immersive mode
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+
   // Set preferred orientations for portrait teleprompter usage
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,

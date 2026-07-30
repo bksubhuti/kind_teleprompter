@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/script.dart';
 import '../services/storage_service.dart';
 
@@ -90,6 +91,17 @@ class _ScriptEditorScreenState extends State<ScriptEditorScreen> {
         ),
         title: Text(widget.script == null ? 'New Script' : 'Edit Script'),
         actions: [
+          if (widget.script != null)
+            IconButton(
+              icon: const Icon(Icons.share, color: Colors.blueAccent),
+              onPressed: () {
+                Share.share(
+                  '${_titleController.text}\n\n${_contentController.text}',
+                  subject: _titleController.text,
+                );
+              },
+              tooltip: 'Share Script',
+            ),
           IconButton(
             icon: const Icon(Icons.check, color: Colors.amberAccent),
             onPressed: _saveScript,

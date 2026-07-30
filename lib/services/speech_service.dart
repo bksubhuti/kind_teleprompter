@@ -15,7 +15,9 @@ class SpeechService {
   Function(double soundLevel)? onSoundLevelChange;
 
   SpeechService({bool useSystemEngine = false}) {
-    if (Platform.isIOS || useSystemEngine) {
+    if (Platform.isAndroid) {
+      _engine = VoskSpeechEngine();
+    } else if (Platform.isIOS || useSystemEngine) {
       _engine = SystemSpeechEngine();
     } else {
       _engine = VoskSpeechEngine();

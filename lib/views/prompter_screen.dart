@@ -468,10 +468,7 @@ class _PrompterScreenState extends State<PrompterScreen>
   Widget _buildScriptWrap({bool isPip = false}) {
     List<Widget> children = [];
 
-    // Scale font size down for tiny PiP windows
-    final double actualFontSize = isPip
-        ? (_fontSize * 0.5).clamp(12.0, 20.0)
-        : _fontSize;
+    final double actualFontSize = _fontSize;
 
     for (int idx = 0; idx < _scriptWords.length; idx++) {
       final sw = _scriptWords[idx];
@@ -524,7 +521,12 @@ class _PrompterScreenState extends State<PrompterScreen>
       children.add(wordWidget);
     }
 
+    final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
+    final isLandscape = screenWidth > screenHeight;
+    final horizontalPadding = isPip
+        ? 10.0
+        : (isLandscape ? screenWidth * 0.2 : 12.0);
 
     // If the screen height changes drastically (e.g., entering or exiting PiP), force a scroll
     if (_lastScreenHeight != null &&
@@ -538,8 +540,8 @@ class _PrompterScreenState extends State<PrompterScreen>
     return SingleChildScrollView(
       controller: _scrollController,
       padding: EdgeInsets.only(
-        left: 12,
-        right: 12,
+        left: horizontalPadding,
+        right: horizontalPadding,
         top:
             screenHeight /
             2, // Dynamic padding so first line can reach the anchor even in PiP
@@ -625,8 +627,14 @@ class _PrompterScreenState extends State<PrompterScreen>
                 fit: BoxFit.cover,
                 alignment: Alignment.center,
                 child: SizedBox(
-                  width: _cameraController!.value.previewSize?.height ?? 1080,
-                  height: _cameraController!.value.previewSize?.width ?? 1920,
+                  width:
+                      MediaQuery.of(context).orientation == Orientation.portrait
+                      ? (_cameraController!.value.previewSize?.height ?? 1080)
+                      : (_cameraController!.value.previewSize?.width ?? 1920),
+                  height:
+                      MediaQuery.of(context).orientation == Orientation.portrait
+                      ? (_cameraController!.value.previewSize?.width ?? 1920)
+                      : (_cameraController!.value.previewSize?.height ?? 1080),
                   child: CameraPreview(_cameraController!),
                 ),
               ),
@@ -732,37 +740,51 @@ class _PrompterScreenState extends State<PrompterScreen>
 
           // 3. Control Bar Layer (Bottom)
           Positioned(
-            left: 20,
-            right: 20,
+            left: 0,
+            right: 0,
             bottom: 30,
-            child: Opacity(
-              opacity: _isPlaying ? 0.3 : 1.0,
-              child: ControlBar(
-                isPlaying: _isPlaying,
-                isVoiceActivated: _isVoiceActivated,
-                isMirrored: _isMirrored,
-                isRecording: _isRecording,
-                isRecordingPaused: _isRecordingPaused,
-                hasCamera: _cameraController != null,
-                fontSize: _fontSize,
-                scrollSpeed: _scrollSpeed,
-                opacity: _opacity,
-                onModeChanged: _setPrompterMode,
-                onToggleRecording: _toggleRecording,
-                onTogglePauseRecording: _togglePauseRecording,
-                onSwitchCamera: _switchCamera,
-                onToggleMirror: () {
-                  setState(() => _isMirrored = !_isMirrored);
-                },
-                onFontSizeChanged: (v) {
-                  setState(() => _fontSize = v);
-                },
-                onSpeedChanged: (v) {
-                  setState(() => _scrollSpeed = v);
-                },
-                onOpacityChanged: (v) {
-                  setState(() => _opacity = v);
-                },
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Opacity(
+                    opacity: _isPlaying ? 0.3 : 1.0,
+                    child: ControlBar(
+                      isPlaying: _isPlaying,
+                      isVoiceActivated: _isVoiceActivated,
+                      isMirrored: _isMirrored,
+                      isRecording: _isRecording,
+                      isRecordingPaused: _isRecordingPaused,
+                      hasCamera: _cameraController != null,
+                      fontSize: _fontSize,
+                      scrollSpeed: _scrollSpeed,
+                      opacity: _opacity,
+                      onModeChanged: _setPrompterMode,
+                      onToggleRecording: _toggleRecording,
+                      onTogglePauseRecording: _togglePauseRecording,
+                      onSwitchCamera: _switchCamera,
+                      onToggleMirror: () {
+                        setState(() => _isMirrored = !_isMirrored);
+                      },
+                      onFontSizeChanged: (v) {
+                        setState(() => _fontSize = v);
+                        _settings.fontSize = v;
+                        StorageService.saveSettings(_settings);
+                      },
+                      onSpeedChanged: (v) {
+                        setState(() => _scrollSpeed = v);
+                        _settings.scrollSpeed = v;
+                        StorageService.saveSettings(_settings);
+                      },
+                      onOpacityChanged: (v) {
+                        setState(() => _opacity = v);
+                        _settings.opacity = v;
+                        StorageService.saveSettings(_settings);
+                      },
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
