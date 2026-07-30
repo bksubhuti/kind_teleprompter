@@ -14,7 +14,8 @@ class ControlBar extends StatefulWidget {
   final VoidCallback onToggleMirror;
   final VoidCallback onToggleRecording;
   final VoidCallback onTogglePauseRecording;
-  final VoidCallback onSwitchCamera;
+  final ValueChanged<String> onCameraModeChanged;
+  final String cameraMode;
   final Function(double) onFontSizeChanged;
   final Function(double) onSpeedChanged;
   final Function(double) onOpacityChanged;
@@ -34,7 +35,8 @@ class ControlBar extends StatefulWidget {
     required this.onToggleMirror,
     required this.onToggleRecording,
     required this.onTogglePauseRecording,
-    required this.onSwitchCamera,
+    required this.onCameraModeChanged,
+    required this.cameraMode,
     required this.onFontSizeChanged,
     required this.onSpeedChanged,
     required this.onOpacityChanged,
@@ -253,15 +255,55 @@ class _ControlBarState extends State<ControlBar>
                                     : 'Pause Recording',
                               ),
 
-                            // Switch Camera Button
+                            // Switch Camera Mode Button
                             if (widget.hasCamera)
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.flip_camera_ios,
-                                  color: Colors.white54,
+                              PopupMenuButton<String>(
+                                initialValue: widget.cameraMode,
+                                tooltip: 'Camera Mode',
+                                color: const Color(0xFF2E2E2E),
+                                onSelected: widget.onCameraModeChanged,
+                                itemBuilder: (context) {
+                                  return [
+                                    const PopupMenuItem(
+                                      value: 'front',
+                                      child: Text(
+                                        'Front (Selfie)',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'back',
+                                      child: Text(
+                                        'Back',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                    const PopupMenuItem(
+                                      value: 'off',
+                                      child: Text(
+                                        'Off (Black)',
+                                        style: TextStyle(color: Colors.white),
+                                      ),
+                                    ),
+                                  ];
+                                },
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      widget.cameraMode == 'off'
+                                          ? Icons.visibility_off
+                                          : Icons.visibility_rounded,
+                                      color: Colors.white54,
+                                      size: 24,
+                                    ),
+                                    const Icon(
+                                      Icons.arrow_drop_down,
+                                      color: Colors.white54,
+                                      size: 16,
+                                    ),
+                                  ],
                                 ),
-                                onPressed: widget.onSwitchCamera,
-                                tooltip: 'Switch Camera',
                               ),
 
                             // Font Size adjustment

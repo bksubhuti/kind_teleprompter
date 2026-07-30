@@ -58,6 +58,8 @@ class _PrompterScreenState extends State<PrompterScreen>
   bool _isRecordingPaused = false;
   bool _hasExternalMic = false;
   String? _externalMicName;
+  bool _showCameraPreview = true;
+  String _cameraMode = 'front';
 
   @override
   void initState() {
@@ -99,6 +101,7 @@ class _PrompterScreenState extends State<PrompterScreen>
       _isMirrored = _settings.isMirrored;
       _isVoiceActivated = _settings.isVoiceActivated;
       _scrollAlignment = _settings.scrollAlignment / 100.0;
+      _cameraMode = _settings.cameraLensDirection == 'back' ? 'back' : 'front';
     });
 
     _speechService = SpeechService(
@@ -195,9 +198,31 @@ class _PrompterScreenState extends State<PrompterScreen>
     }
   }
 
-  Future<void> _switchCamera() async {
-    if (_cameras.isEmpty || _isRecording) return;
-    _selectedCameraIdx = (_selectedCameraIdx + 1) % _cameras.length;
+  Future<void> _setCameraMode(String mode) async {
+    if (_isRecording) return; // Can't switch while recording
+
+    setState(() {
+      _cameraMode = mode;
+      _showCameraPreview = (mode != 'off');
+      if (mode != 'off') {
+        _settings.cameraLensDirection = mode;
+        StorageService.saveSettings(_settings);
+      }
+    });
+
+    if (mode == 'off') return;
+
+    if (_cameras.isEmpty) return;
+
+    final targetDirection = mode == 'back'
+        ? CameraLensDirection.back
+        : CameraLensDirection.front;
+
+    _selectedCameraIdx = _cameras.indexWhere(
+      (c) => c.lensDirection == targetDirection,
+    );
+    if (_selectedCameraIdx == -1) _selectedCameraIdx = 0;
+
     await _setupCameraController(_cameras[_selectedCameraIdx]);
   }
 
@@ -479,7 +504,9 @@ class _PrompterScreenState extends State<PrompterScreen>
       }
 
       Color color;
-      FontWeight weight = FontWeight.normal;
+      FontWeight weight = _settings.isBoldText
+          ? FontWeight.bold
+          : FontWeight.normal;
 
       if (sw.skip) {
         color = Colors.grey;
@@ -623,19 +650,25 @@ class _PrompterScreenState extends State<PrompterScreen>
           if (_cameraController != null &&
               _cameraController!.value.isInitialized)
             Positioned.fill(
-              child: FittedBox(
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                child: SizedBox(
-                  width:
-                      MediaQuery.of(context).orientation == Orientation.portrait
-                      ? (_cameraController!.value.previewSize?.height ?? 1080)
-                      : (_cameraController!.value.previewSize?.width ?? 1920),
-                  height:
-                      MediaQuery.of(context).orientation == Orientation.portrait
-                      ? (_cameraController!.value.previewSize?.width ?? 1920)
-                      : (_cameraController!.value.previewSize?.height ?? 1080),
-                  child: CameraPreview(_cameraController!),
+              child: Opacity(
+                opacity: _showCameraPreview ? 1.0 : 0.0,
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  child: SizedBox(
+                    width:
+                        MediaQuery.of(context).orientation ==
+                            Orientation.portrait
+                        ? (_cameraController!.value.previewSize?.height ?? 1080)
+                        : (_cameraController!.value.previewSize?.width ?? 1920),
+                    height:
+                        MediaQuery.of(context).orientation ==
+                            Orientation.portrait
+                        ? (_cameraController!.value.previewSize?.width ?? 1920)
+                        : (_cameraController!.value.previewSize?.height ??
+                              1080),
+                    child: CameraPreview(_cameraController!),
+                  ),
                 ),
               ),
             )
@@ -670,18 +703,7 @@ class _PrompterScreenState extends State<PrompterScreen>
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (!Platform.isIOS)
-                  CircleAvatar(
-                    backgroundColor: Colors.black54,
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.picture_in_picture_alt,
-                        color: Colors.white,
-                      ),
-                      onPressed: () => SimplePip().enterPipMode(),
-                      tooltip: 'Enter PiP Mode',
-                    ),
-                  ),
+
                 if (_hasExternalMic) ...[
                   const SizedBox(width: 8),
                   Tooltip(
@@ -763,7 +785,8 @@ class _PrompterScreenState extends State<PrompterScreen>
                       onModeChanged: _setPrompterMode,
                       onToggleRecording: _toggleRecording,
                       onTogglePauseRecording: _togglePauseRecording,
-                      onSwitchCamera: _switchCamera,
+                      cameraMode: _cameraMode,
+                      onCameraModeChanged: _setCameraMode,
                       onToggleMirror: () {
                         setState(() => _isMirrored = !_isMirrored);
                       },

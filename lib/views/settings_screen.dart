@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../models/prompter_settings.dart';
 import '../services/storage_service.dart';
+import 'package:in_app_review/in_app_review.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -242,6 +244,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
+                const Divider(color: Colors.white12, height: 1),
+                SwitchListTile(
+                  title: const Text(
+                    'Use Bold Font',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: const Text(
+                    'Makes the teleprompter text thicker and easier to read',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  activeColor: Colors.amberAccent,
+                  value: _settings.isBoldText,
+                  onChanged: (bool value) {
+                    _updateSettings(() {
+                      _settings.isBoldText = value;
+                    });
+                  },
+                ),
               ],
             ),
           ),
@@ -424,28 +444,140 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _buildSectionHeader('About'),
           Card(
             color: const Color(0xFF1E1E1E),
-            child: ListTile(
-              leading: const Icon(
-                Icons.info_outline,
-                color: Colors.amberAccent,
-              ),
-              title: const Text(
-                'Open Source Licenses',
-                style: TextStyle(color: Colors.white),
-              ),
-              trailing: const Icon(
-                Icons.arrow_forward_ios,
-                size: 14,
-                color: Colors.white54,
-              ),
-              onTap: () {
-                showLicensePage(
-                  context: context,
-                  applicationName: 'Kind Teleprompter',
-                  applicationVersion: '1.0.0',
-                  applicationLegalese: '\u00a9 2026 Bhante Subhuti',
-                );
-              },
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.self_improvement,
+                    color: Colors.amberAccent,
+                  ),
+                  title: const Text(
+                    'Message from the Developer',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios,
+                    size: 14,
+                    color: Colors.white54,
+                  ),
+                  onTap: () {
+                    showDialog(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        backgroundColor: const Color(0xFF1E1E1E),
+                        title: const Text(
+                          'About the Developer',
+                          style: TextStyle(color: Colors.amberAccent),
+                          textAlign: TextAlign.center,
+                        ),
+                        content: const SingleChildScrollView(
+                          child: Text(
+                            'I am a Buddhist monk who was frustrated by all of the paywalls and ads in other teleprompter apps. So, I made this app with the help of free open-source code to build upon.  This app is free and without ads.  There is no donation button either.  If you like it, be "kind" and give a nice review so others can know about this app.\n\nMy only request is that you use this app to make "kind" videos and spread loving-kindness. 🙏\n\nI also help make other apps for Buddhism: Tipitaka Pali Reader, Buddhist Sun, and Buddhist Compass. It is my hope that other monks can use this app to make Theravāda Buddhist Videos. May this bring Peace to those who use it and those who view the resultant videos.\n\n— Bhante Subhūti',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 15,
+                              height: 1.4,
+                              fontStyle: FontStyle.italic,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text(
+                              'Close',
+                              style: TextStyle(color: Colors.amberAccent),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, color: Colors.white12),
+                ListTile(
+                  leading: const Icon(
+                    Icons.language,
+                    color: Colors.amberAccent,
+                  ),
+                  title: const Text(
+                    'Visit americanmonk.org',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  trailing: const Icon(
+                    Icons.open_in_new,
+                    size: 14,
+                    color: Colors.white54,
+                  ),
+                  onTap: () async {
+                    final uri = Uri.parse(
+                      'https://americanmonk.org/categories/software/',
+                    );
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      );
+                    }
+                  },
+                ),
+                const Divider(height: 1, color: Colors.white12),
+                ListTile(
+                  leading: const Icon(
+                    Icons.star_rate,
+                    color: Colors.amberAccent,
+                  ),
+                  title: const Text(
+                    'Rate Kind Teleprompter',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios,
+                    size: 14,
+                    color: Colors.white54,
+                  ),
+                  onTap: () async {
+                    final InAppReview inAppReview = InAppReview.instance;
+                    if (await inAppReview.isAvailable()) {
+                      inAppReview.requestReview();
+                    } else {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Rating is not available on this device',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                const Divider(height: 1, color: Colors.white12),
+                ListTile(
+                  leading: const Icon(
+                    Icons.info_outline,
+                    color: Colors.amberAccent,
+                  ),
+                  title: const Text(
+                    'Open Source Licenses',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios,
+                    size: 14,
+                    color: Colors.white54,
+                  ),
+                  onTap: () {
+                    showLicensePage(
+                      context: context,
+                      applicationName: 'Kind Teleprompter',
+                      applicationVersion: '1.0.0',
+                      applicationLegalese: '\u00a9 2026 Bhante Subhuti',
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ],

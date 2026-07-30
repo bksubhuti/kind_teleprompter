@@ -11,6 +11,7 @@ class PrompterSettings {
   int lookaheadWords; // 1-10 words to look ahead for voice matching
   int matchStrictness; // 1-3 consecutive words required to match
   int scrollAlignment; // 10, 20, 30, 40 (percentage from top)
+  bool isBoldText; // Use bold font weight for teleprompter text
 
   // Camera Settings
   String cameraResolution; // 'low', 'medium', 'high', 'max'
@@ -37,6 +38,7 @@ class PrompterSettings {
     this.cameraLensDirection = 'front',
     this.speechLanguage = 'en-us',
     this.useSystemSttOnAndroid = false,
+    this.isBoldText = true,
   });
 
   Map<String, dynamic> toMap() {
@@ -56,6 +58,7 @@ class PrompterSettings {
       'cameraLensDirection': cameraLensDirection,
       'speechLanguage': speechLanguage,
       'useSystemSttOnAndroid': useSystemSttOnAndroid,
+      'isBoldText': isBoldText,
     };
   }
 
@@ -76,6 +79,7 @@ class PrompterSettings {
       cameraLensDirection: map['cameraLensDirection'] as String? ?? 'front',
       speechLanguage: map['speechLanguage'] as String? ?? 'en-us',
       useSystemSttOnAndroid: map['useSystemSttOnAndroid'] as bool? ?? false,
+      isBoldText: map['isBoldText'] as bool? ?? true,
     );
   }
 
@@ -100,6 +104,7 @@ class PrompterSettings {
     String? cameraLensDirection,
     String? speechLanguage,
     bool? useSystemSttOnAndroid,
+    bool? isBoldText,
   }) {
     return PrompterSettings(
       fontSize: fontSize ?? this.fontSize,
@@ -118,6 +123,7 @@ class PrompterSettings {
       speechLanguage: speechLanguage ?? this.speechLanguage,
       useSystemSttOnAndroid:
           useSystemSttOnAndroid ?? this.useSystemSttOnAndroid,
+      isBoldText: isBoldText ?? this.isBoldText,
     );
   }
 }
