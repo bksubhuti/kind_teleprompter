@@ -323,7 +323,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: const Color(0xFF1E1E1E),
             child: Column(
               children: [
-                if (true) ...[
+                if (false) ...[
                   ListTile(
                     title: const Text(
                       'Speech Language',
