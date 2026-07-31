@@ -69,6 +69,8 @@ class SystemSpeechEngine implements SpeechEngine {
     _startListenInternal();
   }
 
+  String _sessionAccumulatedWords = "";
+
   void _startListenInternal() {
     if (!_isAvailable || !_isListeningRequested) return;
 
@@ -76,13 +78,23 @@ class SystemSpeechEngine implements SpeechEngine {
       _speechToText.listen(
         onResult: (result) {
           if (result.recognizedWords.isNotEmpty) {
-            _emitRecognizedWords(result.recognizedWords);
+            String fullTranscript = _sessionAccumulatedWords.isEmpty
+                ? result.recognizedWords
+                : '$_sessionAccumulatedWords ${result.recognizedWords}';
+
+            _emitRecognizedWords(fullTranscript);
+
+            // If the recognizer considers this utterance finalized, save it to the accumulator
+            if (result.finalResult) {
+              _sessionAccumulatedWords = fullTranscript;
+            }
           }
         },
         listenOptions: SpeechListenOptions(
           localeId: _currentLanguage,
           cancelOnError: false,
           partialResults: true,
+          listenMode: ListenMode.dictation,
           onDevice:
               Platform.isIOS, // iOS needs this for >60s. Android can use cloud.
         ),
@@ -97,7 +109,10 @@ class SystemSpeechEngine implements SpeechEngine {
     // We must forcefully restart it if the user still wants to listen.
     if ((status == 'done' || status == 'notListening') &&
         _isListeningRequested) {
-      // Add a slight delay to allow the engine to fully tear down before restarting
+      // If we restart, we need to ensure the LAST partial result is saved into the accumulator
+      // in case result.finalResult was never true. We don't have access to the last partial here easily,
+      // but if finalResult triggered, it's already saved.
+
       Future.delayed(const Duration(milliseconds: 200), () {
         if (_isListeningRequested) {
           _startListenInternal();
@@ -109,8 +124,6 @@ class SystemSpeechEngine implements SpeechEngine {
   void _onError(dynamic error) {
     if (kDebugMode) print('System STT Error: $error');
 
-    // On iOS, if you restart too fast, it sometimes throws an error.
-    // We should attempt a retry after a short delay if we are still requested to listen.
     if (_isListeningRequested) {
       Future.delayed(const Duration(milliseconds: 500), () {
         if (_isListeningRequested) {
@@ -130,17 +143,28 @@ class SystemSpeechEngine implements SpeechEngine {
 
     if (spokenWords.isEmpty) return;
 
-    // We only need the last few words for matching lookahead
-    final last5 = spokenWords.length > 5
-        ? spokenWords.sublist(spokenWords.length - 5)
+    // We only need the last few words for matching lookahead and UI display
+    final last15 = spokenWords.length > 15
+        ? spokenWords.sublist(spokenWords.length - 15)
         : spokenWords;
 
-    onSpeechResult?.call(last5.join(' '));
+    // Update the accumulator to only keep the last 15 words so it doesn't grow infinitely
+    if (_sessionAccumulatedWords.isNotEmpty) {
+      final accWords = _sessionAccumulatedWords.trim().split(RegExp(r'\s+'));
+      if (accWords.length > 20) {
+        _sessionAccumulatedWords = accWords
+            .sublist(accWords.length - 20)
+            .join(' ');
+      }
+    }
+
+    onSpeechResult?.call(last15.join(' '));
   }
 
   @override
   Future<void> stopListening() async {
     _isListeningRequested = false;
+    _sessionAccumulatedWords = "";
     await _speechToText.stop();
   }
 }

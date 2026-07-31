@@ -16,11 +16,11 @@ class SpeechService {
 
   SpeechService({bool useSystemEngine = false}) {
     if (Platform.isAndroid) {
-      _engine = VoskSpeechEngine();
+      _engine = SystemSpeechEngine();
     } else if (Platform.isIOS || useSystemEngine) {
       _engine = SystemSpeechEngine();
     } else {
-      _engine = VoskSpeechEngine();
+      _engine = SystemSpeechEngine();
     }
 
     _engine.onSpeechResult = (transcript) {

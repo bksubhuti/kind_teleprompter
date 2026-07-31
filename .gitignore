@@ -45,3 +45,8 @@ app.*.map.json
 /android/app/release
 assets/models/*.zip
 VoicePrompter/
+assets/models/
+exportvp/
+libvosk.so
+packages/
+vosk-android-0.3.47.aar

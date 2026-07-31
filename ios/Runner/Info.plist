@@ -6,6 +6,10 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>This app uses the microphone for voice-activated teleprompter scrolling and voice commands.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>This app requires access to the photo library to save your recorded teleprompter videos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>This app requires access to save recorded teleprompter videos to your camera roll.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>This app uses speech recognition to automatically scroll teleprompter script as you speak.</string>
 	<key>NSCameraUsageDescription</key>

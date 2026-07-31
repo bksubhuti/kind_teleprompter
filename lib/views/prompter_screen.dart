@@ -67,11 +67,14 @@ class _PrompterScreenState extends State<PrompterScreen>
     WidgetsBinding.instance.addObserver(this);
     _loadSettingsAndInit();
     _initExternalMicDetection();
-    
+
     _scrollController.addListener(() {
       if (Platform.isIOS) {
-        if (_scrollController.hasClients && _scrollController.position.maxScrollExtent > 0) {
-          double progress = _scrollController.offset / _scrollController.position.maxScrollExtent;
+        if (_scrollController.hasClients &&
+            _scrollController.position.maxScrollExtent > 0) {
+          double progress =
+              _scrollController.offset /
+              _scrollController.position.maxScrollExtent;
           IOSPip.updateProgress(progress);
         }
       }
@@ -351,14 +354,19 @@ class _PrompterScreenState extends State<PrompterScreen>
           .where((w) => w.isNotEmpty)
           .toList();
 
-      if (spokenWords.isEmpty) return;
+      // We only pass the last N words (based on lookahead setting) to the algorithm
+      // to keep it strict, even though the UI displays up to 15 words.
+      final lookahead = _settings.lookaheadWords;
+      final matchWordsList = spokenWords.length > lookahead
+          ? spokenWords.sublist(spokenWords.length - lookahead)
+          : spokenWords;
 
       // Word-level matching (VoicePrompter algorithm)
       final newIndex = _speechService.matchWords(
-        spokenWords,
+        matchWordsList,
         _scriptWords,
         _currentWordIndex,
-        _settings.lookaheadWords,
+        lookahead,
         _settings.matchStrictness,
       );
 
