@@ -83,6 +83,7 @@ class SystemSpeechEngine implements SpeechEngine {
           localeId: _currentLanguage,
           cancelOnError: false,
           partialResults: true,
+          listenMode: ListenMode.dictation,
           onDevice:
               Platform.isIOS, // iOS needs this for >60s. Android can use cloud.
         ),
