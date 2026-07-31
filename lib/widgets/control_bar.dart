@@ -255,57 +255,6 @@ class _ControlBarState extends State<ControlBar>
                                     : 'Pause Recording',
                               ),
 
-                            // Switch Camera Mode Button
-                            if (widget.hasCamera)
-                              PopupMenuButton<String>(
-                                initialValue: widget.cameraMode,
-                                tooltip: 'Camera Mode',
-                                color: const Color(0xFF2E2E2E),
-                                onSelected: widget.onCameraModeChanged,
-                                itemBuilder: (context) {
-                                  return [
-                                    const PopupMenuItem(
-                                      value: 'front',
-                                      child: Text(
-                                        'Front (Selfie)',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    ),
-                                    const PopupMenuItem(
-                                      value: 'back',
-                                      child: Text(
-                                        'Back',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    ),
-                                    const PopupMenuItem(
-                                      value: 'off',
-                                      child: Text(
-                                        'Off (Black)',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    ),
-                                  ];
-                                },
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      widget.cameraMode == 'off'
-                                          ? Icons.visibility_off
-                                          : Icons.visibility_rounded,
-                                      color: Colors.white54,
-                                      size: 24,
-                                    ),
-                                    const Icon(
-                                      Icons.arrow_drop_down,
-                                      color: Colors.white54,
-                                      size: 16,
-                                    ),
-                                  ],
-                                ),
-                              ),
-
                             // Font Size adjustment
                             PopupMenuButton<double>(
                               initialValue: widget.fontSize,

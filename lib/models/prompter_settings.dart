@@ -8,6 +8,9 @@ class PrompterSettings {
   bool isVoiceActivated;
   int textColorHex;
   int backgroundColorHex;
+  int highlightColorHex;
+  int usedColorHex;
+  bool highlightCurrentWord;
   int lookaheadWords; // 1-10 words to look ahead for voice matching
   int matchStrictness; // 1-3 consecutive words required to match
   int scrollAlignment; // 10, 20, 30, 40 (percentage from top)
@@ -30,6 +33,9 @@ class PrompterSettings {
     this.isVoiceActivated = true,
     this.textColorHex = 0xFFFFFFFF,
     this.backgroundColorHex = 0xCC000000,
+    this.highlightColorHex = 0xFFFFFF00, // Yellow default
+    this.usedColorHex = 0xFF9E9E9E, // Grey default
+    this.highlightCurrentWord = false,
     this.lookaheadWords = 5,
     this.matchStrictness = 2,
     this.scrollAlignment = 20,
@@ -50,6 +56,9 @@ class PrompterSettings {
       'isVoiceActivated': isVoiceActivated,
       'textColorHex': textColorHex,
       'backgroundColorHex': backgroundColorHex,
+      'highlightColorHex': highlightColorHex,
+      'usedColorHex': usedColorHex,
+      'highlightCurrentWord': highlightCurrentWord,
       'lookaheadWords': lookaheadWords,
       'matchStrictness': matchStrictness,
       'scrollAlignment': scrollAlignment,
@@ -71,6 +80,9 @@ class PrompterSettings {
       isVoiceActivated: map['isVoiceActivated'] as bool? ?? true,
       textColorHex: map['textColorHex'] as int? ?? 0xFFFFFFFF,
       backgroundColorHex: map['backgroundColorHex'] as int? ?? 0xCC000000,
+      highlightColorHex: map['highlightColorHex'] as int? ?? 0xFFFFFF00,
+      usedColorHex: map['usedColorHex'] as int? ?? 0xFF9E9E9E,
+      highlightCurrentWord: map['highlightCurrentWord'] as bool? ?? false,
       lookaheadWords: map['lookaheadWords'] as int? ?? 5,
       matchStrictness: map['matchStrictness'] as int? ?? 2,
       scrollAlignment: map['scrollAlignment'] as int? ?? 20,
@@ -96,6 +108,9 @@ class PrompterSettings {
     bool? isVoiceActivated,
     int? textColorHex,
     int? backgroundColorHex,
+    int? highlightColorHex,
+    int? usedColorHex,
+    bool? highlightCurrentWord,
     int? lookaheadWords,
     int? matchStrictness,
     int? scrollAlignment,
@@ -114,6 +129,9 @@ class PrompterSettings {
       isVoiceActivated: isVoiceActivated ?? this.isVoiceActivated,
       textColorHex: textColorHex ?? this.textColorHex,
       backgroundColorHex: backgroundColorHex ?? this.backgroundColorHex,
+      highlightColorHex: highlightColorHex ?? this.highlightColorHex,
+      usedColorHex: usedColorHex ?? this.usedColorHex,
+      highlightCurrentWord: highlightCurrentWord ?? this.highlightCurrentWord,
       lookaheadWords: lookaheadWords ?? this.lookaheadWords,
       matchStrictness: matchStrictness ?? this.matchStrictness,
       scrollAlignment: scrollAlignment ?? this.scrollAlignment,

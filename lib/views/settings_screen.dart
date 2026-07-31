@@ -5,6 +5,7 @@ import '../models/prompter_settings.dart';
 import '../services/storage_service.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -259,6 +260,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: (bool value) {
                     _updateSettings(() {
                       _settings.isBoldText = value;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                SwitchListTile(
+                  title: const Text(
+                    'Highlight Current Word',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: const Text(
+                    'Change colors of spoken words (Voice tracking must be on)',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  activeColor: Colors.amberAccent,
+                  value: _settings.highlightCurrentWord,
+                  onChanged: (bool value) {
+                    _updateSettings(() {
+                      _settings.highlightCurrentWord = value;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                _buildColorPickerTile(
+                  title: 'Text Color',
+                  currentColor: _settings.textColorHex,
+                  onColorChanged: (color) {
+                    _updateSettings(() {
+                      _settings.textColorHex = color;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                _buildColorPickerTile(
+                  title: 'Highlight Color',
+                  currentColor: _settings.highlightColorHex,
+                  onColorChanged: (color) {
+                    _updateSettings(() {
+                      _settings.highlightColorHex = color;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                _buildColorPickerTile(
+                  title: 'Used Color',
+                  currentColor: _settings.usedColorHex,
+                  onColorChanged: (color) {
+                    _updateSettings(() {
+                      _settings.usedColorHex = color;
                     });
                   },
                 ),
@@ -596,6 +645,139 @@ class _SettingsScreenState extends State<SettingsScreen> {
           fontSize: 12,
           letterSpacing: 1.1,
         ),
+      ),
+    );
+  }
+
+  Widget _buildColorPickerTile({
+    required String title,
+    required int currentColor,
+    required ValueChanged<int> onColorChanged,
+  }) {
+    final colors = [
+      0xFFFFFFFF, // White
+      0xFF000000, // Black
+      0xFFFFFF00, // Yellow
+      0xFF00FF00, // Green
+      0xFF00FFFF, // Cyan
+      0xFF0000FF, // Blue
+      0xFFFF00FF, // Magenta
+      0xFFFF0000, // Red
+      0xFF9E9E9E, // Grey
+    ];
+
+    return ListTile(
+      title: Text(title, style: const TextStyle(color: Colors.white)),
+      trailing: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: Color(currentColor),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white54),
+        ),
+      ),
+      onTap: () {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            backgroundColor: const Color(0xFF1E1E1E),
+            title: Text(
+              'Select $title',
+              style: const TextStyle(color: Colors.amberAccent),
+            ),
+            content: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: colors.map((colorHex) {
+                return InkWell(
+                  onTap: () {
+                    onColorChanged(colorHex);
+                    Navigator.pop(context);
+                  },
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Color(colorHex),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: currentColor == colorHex
+                            ? Colors.amberAccent
+                            : Colors.white24,
+                        width: currentColor == colorHex ? 3 : 1,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  _showColorWheelPicker(title, currentColor, onColorChanged);
+                },
+                child: const Text(
+                  'Custom Color',
+                  style: TextStyle(color: Colors.amberAccent),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.amberAccent),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showColorWheelPicker(
+    String title,
+    int currentColor,
+    ValueChanged<int> onColorChanged,
+  ) {
+    Color selectedColor = Color(currentColor);
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: Text(
+          'Pick $title',
+          style: const TextStyle(color: Colors.amberAccent),
+        ),
+        content: SingleChildScrollView(
+          child: ColorPicker(
+            pickerColor: selectedColor,
+            onColorChanged: (color) => selectedColor = color,
+            pickerAreaHeightPercent: 0.8,
+            enableAlpha: false,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              onColorChanged(selectedColor.value);
+              Navigator.pop(context);
+            },
+            child: const Text(
+              'Save',
+              style: TextStyle(color: Colors.amberAccent),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Colors.amberAccent),
+            ),
+          ),
+        ],
       ),
     );
   }

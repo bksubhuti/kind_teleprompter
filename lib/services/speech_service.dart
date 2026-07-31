@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import '../models/script_word.dart';
 import 'speech_engine.dart';
 import 'system_speech_engine.dart';
@@ -11,8 +12,8 @@ class SpeechService {
   bool get isAvailable => _engine.isAvailable;
   double get soundLevel => _engine.soundLevel;
 
-  Function(String transcript)? onSpeechResult;
-  Function(double soundLevel)? onSoundLevelChange;
+  final ValueNotifier<String> recognizedTextNotifier = ValueNotifier('');
+  final ValueNotifier<double> soundLevelNotifier = ValueNotifier(0.0);
 
   SpeechService({bool useSystemEngine = false}) {
     if (Platform.isAndroid) {
@@ -24,10 +25,10 @@ class SpeechService {
     }
 
     _engine.onSpeechResult = (transcript) {
-      onSpeechResult?.call(transcript);
+      recognizedTextNotifier.value = transcript;
     };
     _engine.onSoundLevelChange = (level) {
-      onSoundLevelChange?.call(level);
+      soundLevelNotifier.value = level;
     };
   }
 

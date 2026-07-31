@@ -24,7 +24,7 @@ abstract class SpeechEngine {
 class VoskSpeechEngine implements SpeechEngine {
   late final VoskFlutterPlugin _vosk;
   bool _isUnsupported = false;
-  
+
   Model? _model;
   Recognizer? _recognizer;
   dynamic _voskSpeechService;
@@ -46,16 +46,16 @@ class VoskSpeechEngine implements SpeechEngine {
 
   @override
   bool get isListening => _isListening;
-  
+
   @override
   bool get isAvailable => _isAvailable;
-  
+
   @override
   double get soundLevel => 0.0; // Vosk doesn't provide sound level directly
 
   @override
   Function(String transcript)? onSpeechResult;
-  
+
   @override
   Function(double soundLevel)? onSoundLevelChange;
 
@@ -124,7 +124,9 @@ class VoskSpeechEngine implements SpeechEngine {
             print('Vosk: Cleaning up old SpeechService from previous run.');
           }
           try {
-            await const MethodChannel('vosk_flutter').invokeMethod('speechService.destroy');
+            await const MethodChannel(
+              'vosk_flutter',
+            ).invokeMethod('speechService.destroy');
             _voskSpeechService = await _vosk.initSpeechService(_recognizer!);
           } catch (retryError) {
             if (kDebugMode) print('Vosk init retry error: $retryError');
@@ -193,11 +195,11 @@ class VoskSpeechEngine implements SpeechEngine {
 
     if (spokenWords.isEmpty) return;
 
-    final last5 = spokenWords.length > 5
-        ? spokenWords.sublist(spokenWords.length - 5)
+    final last15 = spokenWords.length > 15
+        ? spokenWords.sublist(spokenWords.length - 15)
         : spokenWords;
 
-    onSpeechResult?.call(last5.join(' '));
+    onSpeechResult?.call(last15.join(' '));
   }
 
   @override

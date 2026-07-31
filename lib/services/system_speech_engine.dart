@@ -130,12 +130,12 @@ class SystemSpeechEngine implements SpeechEngine {
 
     if (spokenWords.isEmpty) return;
 
-    // We only need the last few words for matching lookahead
-    final last5 = spokenWords.length > 5
-        ? spokenWords.sublist(spokenWords.length - 5)
+    // We only need the last few words for matching lookahead and UI display
+    final last15 = spokenWords.length > 15
+        ? spokenWords.sublist(spokenWords.length - 15)
         : spokenWords;
 
-    onSpeechResult?.call(last5.join(' '));
+    onSpeechResult?.call(last15.join(' '));
   }
 
   @override

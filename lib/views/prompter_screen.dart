@@ -47,8 +47,6 @@ class _PrompterScreenState extends State<PrompterScreen>
   List<ScriptWord> _scriptWords = [];
   List<String> _paragraphs = []; // For display grouping
   int _currentWordIndex = 0;
-  String _recognizedText = '';
-  double _soundLevel = 0.0;
 
   // Camera tracking
   List<CameraDescription> _cameras = [];
@@ -60,6 +58,12 @@ class _PrompterScreenState extends State<PrompterScreen>
   String? _externalMicName;
   bool _showCameraPreview = true;
   String _cameraMode = 'front';
+  bool _isAeAfLocked = false;
+  bool _isFlashOn = false;
+  bool _isCameraSettingsExpanded = false;
+  double _exposureOffset = 0.0;
+  double _minExposureOffset = 0.0;
+  double _maxExposureOffset = 0.0;
 
   @override
   void initState() {
@@ -190,6 +194,18 @@ class _PrompterScreenState extends State<PrompterScreen>
         } catch (e3) {
           debugPrint('Fatal error initializing camera: $e3');
         }
+      }
+    }
+
+    if (_cameraController != null) {
+      try {
+        _minExposureOffset = await _cameraController!.getMinExposureOffset();
+        _maxExposureOffset = await _cameraController!.getMaxExposureOffset();
+        _exposureOffset = 0.0;
+        _isAeAfLocked = false;
+        _isFlashOn = false;
+      } catch (e) {
+        debugPrint('Error getting exposure limits: $e');
       }
     }
 
@@ -331,8 +347,11 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   Future<void> _togglePauseRecording() async {
     final controller = _cameraController;
-    if (controller == null || !controller.value.isInitialized || !_isRecording)
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        !_isRecording) {
       return;
+    }
 
     try {
       if (_isRecordingPaused) {
@@ -347,15 +366,59 @@ class _PrompterScreenState extends State<PrompterScreen>
     }
   }
 
+  Future<void> _toggleAeAfLock() async {
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) return;
+
+    try {
+      if (_isAeAfLocked) {
+        await controller.setExposureMode(ExposureMode.auto);
+        await controller.setFocusMode(FocusMode.auto);
+      } else {
+        await controller.setExposureMode(ExposureMode.locked);
+        await controller.setFocusMode(FocusMode.locked);
+      }
+      setState(() => _isAeAfLocked = !_isAeAfLocked);
+    } catch (e) {
+      debugPrint('Error toggling AE/AF lock: $e');
+    }
+  }
+
+  Future<void> _toggleFlash() async {
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) return;
+
+    try {
+      if (_isFlashOn) {
+        await controller.setFlashMode(FlashMode.off);
+      } else {
+        await controller.setFlashMode(FlashMode.torch);
+      }
+      setState(() => _isFlashOn = !_isFlashOn);
+    } catch (e) {
+      debugPrint('Error toggling flash: $e');
+    }
+  }
+
+  Future<void> _setExposureOffset(double offset) async {
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) return;
+
+    try {
+      final validOffset = offset.clamp(_minExposureOffset, _maxExposureOffset);
+      await controller.setExposureOffset(validOffset);
+      setState(() => _exposureOffset = validOffset);
+    } catch (e) {
+      debugPrint('Error setting exposure offset: $e');
+    }
+  }
+
   Future<void> _initSpeech() async {
     await _speechService.initialize(language: _settings.speechLanguage);
 
-    _speechService.onSpeechResult = (transcript) {
+    _speechService.recognizedTextNotifier.addListener(() {
       if (!mounted) return;
-
-      setState(() {
-        _recognizedText = transcript;
-      });
+      final transcript = _speechService.recognizedTextNotifier.value;
 
       // Parse spoken words
       final spokenWords = transcript
@@ -383,15 +446,7 @@ class _PrompterScreenState extends State<PrompterScreen>
         });
         _scrollToCurrentWord();
       }
-    };
-
-    _speechService.onSoundLevelChange = (level) {
-      if (mounted) {
-        setState(() {
-          _soundLevel = level;
-        });
-      }
-    };
+    });
   }
 
   void _startVoiceTracking() {
@@ -508,14 +563,18 @@ class _PrompterScreenState extends State<PrompterScreen>
           ? FontWeight.bold
           : FontWeight.normal;
 
-      if (sw.skip) {
-        color = Colors.grey;
-      } else if (idx < _currentWordIndex) {
-        color = Colors.grey;
-      } else if (idx == _currentWordIndex) {
-        color = Colors.yellow;
+      if (!_settings.highlightCurrentWord) {
+        color = Color(_settings.textColorHex);
       } else {
-        color = Colors.white;
+        if (sw.skip) {
+          color = Color(_settings.usedColorHex);
+        } else if (idx < _currentWordIndex) {
+          color = Color(_settings.usedColorHex);
+        } else if (idx == _currentWordIndex) {
+          color = Color(_settings.highlightColorHex);
+        } else {
+          color = Color(_settings.textColorHex);
+        }
       }
 
       Widget wordWidget = GestureDetector(
@@ -743,8 +802,9 @@ class _PrompterScreenState extends State<PrompterScreen>
                 Expanded(
                   child: SpeechIndicator(
                     isListening: _isVoiceActivated,
-                    recognizedText: _recognizedText,
-                    soundLevel: _soundLevel,
+                    recognizedTextListenable:
+                        _speechService.recognizedTextNotifier,
+                    soundLevelListenable: _speechService.soundLevelNotifier,
                     onToggleListen: () {
                       if (_isVoiceActivated) {
                         _stopVoiceTracking();
@@ -756,9 +816,162 @@ class _PrompterScreenState extends State<PrompterScreen>
                     },
                   ),
                 ),
+                if (_cameras.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _isCameraSettingsExpanded = !_isCameraSettingsExpanded;
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.tune,
+                            color: _isCameraSettingsExpanded
+                                ? Colors.amber
+                                : Colors.white,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            _isCameraSettingsExpanded
+                                ? Icons.arrow_drop_up
+                                : Icons.arrow_drop_down,
+                            color: _isCameraSettingsExpanded
+                                ? Colors.amber
+                                : Colors.white70,
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
+
+          // Camera Controls Layer
+          if (_cameras.isNotEmpty && _isCameraSettingsExpanded)
+            Positioned(
+              right: 12,
+              top: MediaQuery.of(context).padding.top + 80,
+              child: Opacity(
+                opacity: _isPlaying ? 0.3 : 1.0,
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Camera Mode Selection
+                      PopupMenuButton<String>(
+                        initialValue: _cameraMode,
+                        tooltip: 'Camera Mode',
+                        color: const Color(0xFF2E2E2E),
+                        onSelected: _setCameraMode,
+                        itemBuilder: (context) {
+                          return [
+                            const PopupMenuItem(
+                              value: 'front',
+                              child: Text(
+                                'Front (Selfie)',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'back',
+                              child: Text(
+                                'Back',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                            const PopupMenuItem(
+                              value: 'off',
+                              child: Text(
+                                'Off (Black)',
+                                style: TextStyle(color: Colors.white),
+                              ),
+                            ),
+                          ];
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(8.0),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _cameraMode == 'off'
+                                    ? Icons.visibility_off
+                                    : Icons.flip_camera_ios,
+                                color: Colors.white54,
+                                size: 24,
+                              ),
+                              const Icon(
+                                Icons.arrow_drop_down,
+                                color: Colors.white54,
+                                size: 16,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_cameraController != null &&
+                          _cameraController!.value.isInitialized &&
+                          _showCameraPreview) ...[
+                        const Divider(color: Colors.white24),
+                        IconButton(
+                          icon: Icon(
+                            _isAeAfLocked ? Icons.lock : Icons.lock_open,
+                          ),
+                          color: _isAeAfLocked ? Colors.amber : Colors.white,
+                          tooltip: 'AE/AF Lock',
+                          onPressed: _toggleAeAfLock,
+                        ),
+                        if (_cameraMode == 'back')
+                          IconButton(
+                            icon: Icon(
+                              _isFlashOn ? Icons.flash_on : Icons.flash_off,
+                            ),
+                            color: _isFlashOn ? Colors.amber : Colors.white,
+                            tooltip: 'Flash',
+                            onPressed: _toggleFlash,
+                          ),
+                        if (_minExposureOffset < _maxExposureOffset)
+                          SizedBox(
+                            height: 100,
+                            child: RotatedBox(
+                              quarterTurns: 3,
+                              child: Slider(
+                                value: _exposureOffset,
+                                min: _minExposureOffset,
+                                max: _maxExposureOffset,
+                                onChanged: _setExposureOffset,
+                                activeColor: Colors.amber,
+                                inactiveColor: Colors.white24,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
           // 3. Control Bar Layer (Bottom)
           Positioned(

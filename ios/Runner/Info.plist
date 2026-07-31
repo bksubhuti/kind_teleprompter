@@ -10,6 +10,8 @@
 	<string>This app uses speech recognition to automatically scroll teleprompter script as you speak.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>This app uses the camera to record your video while displaying the teleprompter script overlay.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>This app requires access to your photo library to save the recorded teleprompter videos to your device.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
