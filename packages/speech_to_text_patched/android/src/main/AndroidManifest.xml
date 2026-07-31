@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.csdcorp.speech_to_text">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <application>
+        <service android:name="com.csdcorp.speech_to_text.MicForegroundService" android:foregroundServiceType="microphone" android:exported="false" />
+    </application>
+</manifest>

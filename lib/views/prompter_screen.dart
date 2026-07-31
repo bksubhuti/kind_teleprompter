@@ -108,9 +108,7 @@ class _PrompterScreenState extends State<PrompterScreen>
       _cameraMode = _settings.cameraLensDirection == 'back' ? 'back' : 'front';
     });
 
-    _speechService = SpeechService(
-      useSystemEngine: _settings.useSystemSttOnAndroid,
-    );
+    _speechService = SpeechService();
 
     _parseScript();
     await _initCamera();
@@ -226,20 +224,33 @@ class _PrompterScreenState extends State<PrompterScreen>
       }
     });
 
-    if (mode == 'off') return;
+    if (mode == 'off') {
+      final oldController = _cameraController;
+      _cameraController = null;
+      await oldController?.dispose();
+    } else {
+      final targetDirection = mode == 'front'
+          ? CameraLensDirection.front
+          : CameraLensDirection.back;
 
-    if (_cameras.isEmpty) return;
+      _selectedCameraIdx = _cameras.indexWhere(
+        (c) => c.lensDirection == targetDirection,
+      );
+      if (_selectedCameraIdx == -1) _selectedCameraIdx = 0;
 
-    final targetDirection = mode == 'back'
-        ? CameraLensDirection.back
-        : CameraLensDirection.front;
+      await _setupCameraController(_cameras[_selectedCameraIdx]);
+    }
+  }
 
-    _selectedCameraIdx = _cameras.indexWhere(
-      (c) => c.lensDirection == targetDirection,
-    );
-    if (_selectedCameraIdx == -1) _selectedCameraIdx = 0;
-
-    await _setupCameraController(_cameras[_selectedCameraIdx]);
+  Future<void> _setCameraResolution(String resolution) async {
+    if (_isRecording) return; // Can't switch while recording
+    setState(() {
+      _settings.cameraResolution = resolution;
+      StorageService.saveSettings(_settings);
+    });
+    if (_showCameraPreview && _cameras.isNotEmpty) {
+      await _setupCameraController(_cameras[_selectedCameraIdx]);
+    }
   }
 
   Future<void> _toggleRecording() async {
@@ -370,17 +381,61 @@ class _PrompterScreenState extends State<PrompterScreen>
     final controller = _cameraController;
     if (controller == null || !controller.value.isInitialized) return;
 
-    try {
-      if (_isAeAfLocked) {
+    bool exposureSuccess = true;
+    bool focusSuccess = true;
+
+    if (_isAeAfLocked) {
+      try {
         await controller.setExposureMode(ExposureMode.auto);
-        await controller.setFocusMode(FocusMode.auto);
-      } else {
-        await controller.setExposureMode(ExposureMode.locked);
-        await controller.setFocusMode(FocusMode.locked);
+      } catch (e) {
+        exposureSuccess = false;
+        debugPrint('Error setting exposure mode: $e');
       }
+      try {
+        await controller.setFocusMode(FocusMode.auto);
+      } catch (e) {
+        focusSuccess = false;
+        debugPrint('Error setting focus mode: $e');
+      }
+    } else {
+      try {
+        await controller.setExposureMode(ExposureMode.locked);
+      } catch (e) {
+        exposureSuccess = false;
+        debugPrint('Error locking exposure mode: $e');
+      }
+      try {
+        await controller.setFocusMode(FocusMode.locked);
+      } catch (e) {
+        focusSuccess = false;
+        debugPrint('Error locking focus mode: $e');
+      }
+    }
+
+    if (!exposureSuccess && !focusSuccess) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('AE/AF Lock is not supported on this camera.'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } else {
       setState(() => _isAeAfLocked = !_isAeAfLocked);
-    } catch (e) {
-      debugPrint('Error toggling AE/AF lock: $e');
+      if (mounted && (!exposureSuccess || !focusSuccess)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              !exposureSuccess
+                  ? 'Only Focus Lock is supported on this camera.'
+                  : 'Only Exposure Lock is supported on this camera.',
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     }
   }
 
@@ -458,7 +513,18 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   void _startVoiceTracking() {
     _pauseAutoScroll();
-    _speechService.startListening(language: _settings.speechLanguage);
+
+    final uniqueWords = _scriptWords
+        .map((w) => w.clean.toLowerCase())
+        .where((w) => w.isNotEmpty)
+        .toSet()
+        .toList();
+    final biasString = uniqueWords.join(' ');
+
+    _speechService.startListening(
+      language: _settings.speechLanguage,
+      biasString: biasString,
+    );
   }
 
   void _stopVoiceTracking() {
@@ -937,6 +1003,60 @@ class _PrompterScreenState extends State<PrompterScreen>
                           ),
                         ),
                       ),
+                      // Video Resolution Selection
+                      if (_cameraMode != 'off')
+                        PopupMenuButton<String>(
+                          initialValue: _settings.cameraResolution,
+                          tooltip: 'Video Resolution',
+                          color: const Color(0xFF2E2E2E),
+                          onSelected: _setCameraResolution,
+                          itemBuilder: (context) {
+                            return [
+                              const PopupMenuItem(
+                                value: 'low',
+                                child: Text(
+                                  'Low',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'medium',
+                                child: Text(
+                                  'Medium',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'high',
+                                child: Text(
+                                  'High',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'max',
+                                child: Text(
+                                  'Max',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ];
+                          },
+                          child: const Padding(
+                            padding: EdgeInsets.all(8.0),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.hd, color: Colors.white54, size: 24),
+                                Icon(
+                                  Icons.arrow_drop_down,
+                                  color: Colors.white54,
+                                  size: 16,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       if (_cameraController != null &&
                           _cameraController!.value.isInitialized &&
                           _showCameraPreview) ...[

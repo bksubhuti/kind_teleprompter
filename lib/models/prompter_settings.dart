@@ -35,7 +35,7 @@ class PrompterSettings {
     this.backgroundColorHex = 0xCC000000,
     this.highlightColorHex = 0xFFFFFF00, // Yellow default
     this.usedColorHex = 0xFF9E9E9E, // Grey default
-    this.highlightCurrentWord = false,
+    this.highlightCurrentWord = true,
     this.lookaheadWords = 5,
     this.matchStrictness = 2,
     this.scrollAlignment = 20,
@@ -82,7 +82,7 @@ class PrompterSettings {
       backgroundColorHex: map['backgroundColorHex'] as int? ?? 0xCC000000,
       highlightColorHex: map['highlightColorHex'] as int? ?? 0xFFFFFF00,
       usedColorHex: map['usedColorHex'] as int? ?? 0xFF9E9E9E,
-      highlightCurrentWord: map['highlightCurrentWord'] as bool? ?? false,
+      highlightCurrentWord: map['highlightCurrentWord'] as bool? ?? true,
       lookaheadWords: map['lookaheadWords'] as int? ?? 5,
       matchStrictness: map['matchStrictness'] as int? ?? 2,
       scrollAlignment: map['scrollAlignment'] as int? ?? 20,

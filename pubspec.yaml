@@ -36,6 +36,7 @@ dependencies:
   shared_preferences: ^2.5.2
   http: ^1.4.0
   path_provider: ^2.1.5
+  vosk_flutter: ^0.3.48
   camera: ^0.12.0+2
   gallery_saver_plus: ^3.2.9
   simple_pip_mode: ^1.1.0
@@ -50,6 +51,8 @@ dependency_overrides:
   permission_handler: ^11.4.0
   camera_android_camerax:
     path: camera_android_camerax_patched
+  speech_to_text:
+    path: packages/speech_to_text_patched
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +64,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/models/vosk-model-small-en-us.zip
     - assets/images/logo.png
 
   # An image asset can refer to one or more resolution-specific "variants", see
@@ -88,3 +92,4 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+

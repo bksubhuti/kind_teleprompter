@@ -43,6 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-assets/models/*.zip
+assets/models/
 VoicePrompter/
 _aab_check/
+exportvp/
+*.so

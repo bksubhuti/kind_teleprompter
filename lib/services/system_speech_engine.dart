@@ -29,7 +29,10 @@ class SystemSpeechEngine implements SpeechEngine {
   Function(double soundLevel)? onSoundLevelChange;
 
   @override
-  Future<bool> initialize({String language = 'en-US'}) async {
+  Future<bool> initialize({
+    String language = 'en-US',
+    String? biasString,
+  }) async {
     if (_isAvailable) return true;
     _currentLanguage = _mapLanguageToSystem(language);
 
@@ -57,13 +60,32 @@ class SystemSpeechEngine implements SpeechEngine {
   }
 
   @override
-  Future<void> startListening({String language = 'en-us'}) async {
+  Future<void> startListening({
+    String language = 'en-us',
+    String? biasString,
+  }) async {
     _currentLanguage = _mapLanguageToSystem(language);
     _isListeningRequested = true;
 
     if (!_isAvailable) {
-      bool ok = await initialize(language: _currentLanguage);
+      bool ok = await initialize(
+        language: _currentLanguage,
+        biasString: biasString,
+      );
       if (!ok) return;
+    }
+
+    if (biasString != null && biasString.isNotEmpty) {
+      try {
+        final List<String> biasList = biasString
+            .toLowerCase()
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty)
+            .toList();
+        await _speechToText.setBiasStrings(biasList);
+      } catch (e) {
+        if (kDebugMode) print('Failed to set bias strings: $e');
+      }
     }
 
     _startListenInternal();

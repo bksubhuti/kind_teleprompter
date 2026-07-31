@@ -4,7 +4,6 @@ import '../models/script_word.dart';
 import 'speech_engine.dart';
 import 'system_speech_engine.dart';
 
-
 class SpeechService {
   late final SpeechEngine _engine;
   String _lastMatchedWord = '';
@@ -16,8 +15,12 @@ class SpeechService {
   final ValueNotifier<String> recognizedTextNotifier = ValueNotifier('');
   final ValueNotifier<double> soundLevelNotifier = ValueNotifier(0.0);
 
-  SpeechService({bool useSystemEngine = false}) {
-    _engine = SystemSpeechEngine();
+  SpeechService() {
+    if (Platform.isIOS) {
+      _engine = SystemSpeechEngine();
+    } else {
+      _engine = VoskSpeechEngine();
+    }
 
     _engine.onSpeechResult = (transcript) {
       recognizedTextNotifier.value = transcript;
@@ -31,8 +34,11 @@ class SpeechService {
     return await _engine.initialize(language: language);
   }
 
-  Future<void> startListening({String language = 'en-us'}) async {
-    await _engine.startListening(language: language);
+  Future<void> startListening({
+    String language = 'en-us',
+    String? biasString,
+  }) async {
+    await _engine.startListening(language: language, biasString: biasString);
   }
 
   Future<void> stopListening() async {
