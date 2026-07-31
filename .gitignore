@@ -45,3 +45,4 @@ app.*.map.json
 /android/app/release
 assets/models/*.zip
 VoicePrompter/
+_aab_check/

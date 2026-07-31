@@ -323,29 +323,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: const Color(0xFF1E1E1E),
             child: Column(
               children: [
-                /*
-                if (Platform.isAndroid) ...[
-                  SwitchListTile(
-                    title: const Text(
-                      'Use System Speech Engine',
-                      style: TextStyle(color: Colors.white),
-                    ),
-                    subtitle: const Text(
-                      'Use Google/Samsung engine (Online) instead of Vosk (Offline)',
-                      style: TextStyle(color: Colors.white54, fontSize: 12),
-                    ),
-                    value: _settings.useSystemSttOnAndroid,
-                    activeTrackColor: Colors.amberAccent.withValues(alpha: 0.5),
-                    activeColor: Colors.amberAccent,
-                    onChanged: (val) {
-                      _updateSettings(() {
-                        _settings.useSystemSttOnAndroid = val;
-                      });
-                    },
-                  ),
-                  const Divider(color: Colors.white12, height: 1),
-                ],
-                if (Platform.isIOS || _settings.useSystemSttOnAndroid) ...[
+                if (true) ...[
                   ListTile(
                     title: const Text(
                       'Speech Language',
@@ -389,7 +367,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const Divider(color: Colors.white12, height: 1),
                 ],
-                */
                 SwitchListTile(
                   title: const Text(
                     'Voice Auto-Scroll Enabled by Default',

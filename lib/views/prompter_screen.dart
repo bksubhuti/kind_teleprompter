@@ -431,8 +431,15 @@ class _PrompterScreenState extends State<PrompterScreen>
       if (spokenWords.isEmpty) return;
 
       // Word-level matching (VoicePrompter algorithm)
+      // We only pass the last N words (based on lookahead setting) to the algorithm
+      // to keep it strict, even though the UI displays up to 15 words.
+      final lookahead = _settings.lookaheadWords;
+      final matchWordsList = spokenWords.length > lookahead
+          ? spokenWords.sublist(spokenWords.length - lookahead)
+          : spokenWords;
+
       final newIndex = _speechService.matchWords(
-        spokenWords,
+        matchWordsList,
         _scriptWords,
         _currentWordIndex,
         _settings.lookaheadWords,

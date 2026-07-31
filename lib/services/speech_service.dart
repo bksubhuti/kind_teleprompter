@@ -4,6 +4,7 @@ import '../models/script_word.dart';
 import 'speech_engine.dart';
 import 'system_speech_engine.dart';
 
+
 class SpeechService {
   late final SpeechEngine _engine;
   String _lastMatchedWord = '';
@@ -16,13 +17,7 @@ class SpeechService {
   final ValueNotifier<double> soundLevelNotifier = ValueNotifier(0.0);
 
   SpeechService({bool useSystemEngine = false}) {
-    if (Platform.isAndroid) {
-      _engine = VoskSpeechEngine();
-    } else if (Platform.isIOS || useSystemEngine) {
-      _engine = SystemSpeechEngine();
-    } else {
-      _engine = VoskSpeechEngine();
-    }
+    _engine = SystemSpeechEngine();
 
     _engine.onSpeechResult = (transcript) {
       recognizedTextNotifier.value = transcript;

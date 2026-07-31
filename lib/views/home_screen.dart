@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/script.dart';
 import '../services/storage_service.dart';
@@ -18,11 +20,49 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Script> _scripts = [];
   bool _isLoading = true;
   String _searchQuery = '';
+  StreamSubscription? _intentSub;
 
   @override
   void initState() {
     super.initState();
     _loadData();
+
+    // Listen to media sharing coming from outside the app while the app is in the memory.
+    _intentSub = ReceiveSharingIntent.instance.getMediaStream().listen((List<SharedMediaFile> value) {
+      _handleSharedText(value);
+    }, onError: (err) {
+      debugPrint("getIntentDataStream error: $err");
+    });
+
+    // Get the media sharing coming from outside the app while the app is closed.
+    ReceiveSharingIntent.instance.getInitialMedia().then((List<SharedMediaFile> value) {
+      _handleSharedText(value);
+    });
+  }
+
+  void _handleSharedText(List<SharedMediaFile> value) {
+    if (value.isNotEmpty) {
+      final sharedMedia = value.first;
+      if (sharedMedia.type == SharedMediaType.text) {
+        final text = sharedMedia.path;
+        final now = DateTime.now();
+        final newScript = Script(
+          id: now.millisecondsSinceEpoch.toString(),
+          title: 'Shared Script',
+          content: text,
+          createdAt: now,
+          updatedAt: now,
+        );
+        ReceiveSharingIntent.instance.reset();
+        _openScriptEditor(newScript);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _intentSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
