@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:gallery_saver_plus/gallery_saver.dart';
-import 'package:simple_pip_mode/simple_pip.dart';
 import 'package:simple_pip_mode/pip_widget.dart';
 import '../models/script.dart';
 import '../models/script_word.dart';
@@ -59,6 +58,15 @@ class _PrompterScreenState extends State<PrompterScreen>
   bool _showCameraPreview = true;
   String _cameraMode = 'front';
   bool _isAeAfLocked = false;
+  String _ignoredTranscriptPrefix = '';
+
+  // Voice command tracking (sliding pointer)
+  List<String> _recentSpokenWords = [];
+  int _commandCursor = 0;
+  DateTime? _lastCommandTime;
+  static const int _maxRecentWords = 20;
+  static const int _commandCooldownMs = 1100;
+
   bool _isFlashOn = false;
   bool _isCameraSettingsExpanded = false;
   double _exposureOffset = 0.0;
@@ -259,12 +267,12 @@ class _PrompterScreenState extends State<PrompterScreen>
 
     if (_isRecording) {
       // Stop recording
+      setState(() {
+        _isRecording = false;
+        _isRecordingPaused = false;
+      });
       try {
         final XFile file = await controller.stopVideoRecording();
-        setState(() {
-          _isRecording = false;
-          _isRecordingPaused = false;
-        });
 
         if (!mounted) return;
 
@@ -473,21 +481,113 @@ class _PrompterScreenState extends State<PrompterScreen>
 
     _speechService.recognizedTextNotifier.addListener(() {
       if (!mounted) return;
-      final transcript = _speechService.recognizedTextNotifier.value;
 
-      // Parse spoken words
+      String transcript = _speechService.recognizedTextNotifier.value;
+
+      // --- Script-side ignore prefix (keep this – it is still useful for word tracking) ---
+      if (_ignoredTranscriptPrefix.isNotEmpty) {
+        if (transcript.startsWith(_ignoredTranscriptPrefix)) {
+          transcript = transcript.substring(_ignoredTranscriptPrefix.length);
+        } else {
+          // Engine likely reset (e.g., new sentence), so we can clear the prefix
+          _ignoredTranscriptPrefix = '';
+        }
+      }
+
+      // --- Build clean spoken words for BOTH script matching and commands ---
       final spokenWords = transcript
           .trim()
           .toLowerCase()
           .split(RegExp(r'\s+'))
           .where((w) => w.isNotEmpty)
+          .map(
+            (w) =>
+                w.replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]', unicode: true), ''),
+          )
+          .where((w) => w.isNotEmpty)
           .toList();
 
       if (spokenWords.isEmpty) return;
 
-      // Word-level matching (VoicePrompter algorithm)
-      // We only pass the last N words (based on lookahead setting) to the algorithm
-      // to keep it strict, even though the UI displays up to 15 words.
+      // ────────────────────────────────────────────────
+      // 1. Update rolling recent-words buffer + command cursor
+      // ────────────────────────────────────────────────
+      _recentSpokenWords = spokenWords.length > _maxRecentWords
+          ? spokenWords.sublist(spokenWords.length - _maxRecentWords)
+          : List.from(spokenWords);
+
+      // Keep cursor valid (engine may have reset the transcript)
+      if (_commandCursor > _recentSpokenWords.length) {
+        _commandCursor = 0;
+      }
+
+      // ────────────────────────────────────────────────
+      // 2. Command detection using the sliding pointer
+      // ────────────────────────────────────────────────
+      final now = DateTime.now();
+      final canFire =
+          _lastCommandTime == null ||
+          now.difference(_lastCommandTime!).inMilliseconds > _commandCooldownMs;
+
+      if (canFire) {
+        // Look only at the *unconsumed* part of the recent buffer
+        final unconsumed = _recentSpokenWords.sublist(_commandCursor);
+        bool tryCommand(String phrase, VoidCallback action) {
+          final phraseWords = phrase.split(' ');
+          final phraseLen = phraseWords.length;
+          if (unconsumed.length < phraseLen) return false;
+
+          // Slide a window over the unconsumed words
+          for (int i = 0; i <= unconsumed.length - phraseLen; i++) {
+            bool match = true;
+            for (int j = 0; j < phraseLen; j++) {
+              if (unconsumed[i + j] != phraseWords[j]) {
+                match = false;
+                break;
+              }
+            }
+            if (match) {
+              // Found it – advance the cursor past this phrase
+              _commandCursor += i + phraseLen;
+              if (_commandCursor > _recentSpokenWords.length) {
+                _commandCursor = _recentSpokenWords.length;
+              }
+
+              _lastCommandTime = now;
+              action();
+              return true;
+            }
+          }
+          return false;
+        }
+
+        // Order matters a little – longer / more specific first is safer
+        if (tryCommand('loving kindness start recording', () {
+          if (!_isRecording) {
+            _toggleRecording();
+          } else if (_isRecordingPaused) {
+            _togglePauseRecording();
+          }
+        })) {
+          // already handled
+        } else if (tryCommand('loving kindness stop recording', () {
+          if (_isRecording) _toggleRecording();
+        })) {
+          // already handled
+        } else if (tryCommand('loving kindness pause recording', () {
+          if (_isRecording && !_isRecordingPaused) _togglePauseRecording();
+        })) {
+          // already handled
+        } else if (tryCommand('loving kindness resume recording', () {
+          if (_isRecording && _isRecordingPaused) _togglePauseRecording();
+        })) {
+          // already handled
+        }
+      }
+
+      // ────────────────────────────────────────────────
+      // 3. Normal script word matching (unchanged logic)
+      // ────────────────────────────────────────────────
       final lookahead = _settings.lookaheadWords;
       final matchWordsList = spokenWords.length > lookahead
           ? spokenWords.sublist(spokenWords.length - lookahead)
@@ -519,6 +619,18 @@ class _PrompterScreenState extends State<PrompterScreen>
         .where((w) => w.isNotEmpty)
         .toSet()
         .toList();
+
+    // Add voice commands to vocabulary so the engine can recognize them!
+    uniqueWords.addAll([
+      'loving',
+      'kindness',
+      'start',
+      'stop',
+      'pause',
+      'resume',
+      'recording',
+    ]);
+
     final biasString = uniqueWords.join(' ');
 
     _speechService.startListening(
@@ -636,14 +748,17 @@ class _PrompterScreenState extends State<PrompterScreen>
           ? FontWeight.bold
           : FontWeight.normal;
 
+      int highlightIndex =
+          _speechService.lastMatchedWordIndex ?? _currentWordIndex;
+
       if (!_settings.highlightCurrentWord) {
         color = Color(_settings.textColorHex);
       } else {
         if (sw.skip) {
           color = Color(_settings.usedColorHex);
-        } else if (idx < _currentWordIndex) {
+        } else if (idx < highlightIndex) {
           color = Color(_settings.usedColorHex);
-        } else if (idx == _currentWordIndex) {
+        } else if (idx == highlightIndex) {
           color = Color(_settings.highlightColorHex);
         } else {
           color = Color(_settings.textColorHex);
@@ -656,6 +771,10 @@ class _PrompterScreenState extends State<PrompterScreen>
           final tapY = details.globalPosition.dy;
           setState(() {
             _currentWordIndex = idx;
+            _ignoredTranscriptPrefix =
+                _speechService.recognizedTextNotifier.value;
+            _commandCursor = 0;
+            _recentSpokenWords.clear();
             _speechService.resetMatchState();
           });
           _scrollToCurrentWord(force: true);

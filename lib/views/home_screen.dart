@@ -28,14 +28,19 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadData();
 
     // Listen to media sharing coming from outside the app while the app is in the memory.
-    _intentSub = ReceiveSharingIntent.instance.getMediaStream().listen((List<SharedMediaFile> value) {
-      _handleSharedText(value);
-    }, onError: (err) {
-      debugPrint("getIntentDataStream error: $err");
-    });
+    _intentSub = ReceiveSharingIntent.instance.getMediaStream().listen(
+      (List<SharedMediaFile> value) {
+        _handleSharedText(value);
+      },
+      onError: (err) {
+        debugPrint("getIntentDataStream error: $err");
+      },
+    );
 
     // Get the media sharing coming from outside the app while the app is closed.
-    ReceiveSharingIntent.instance.getInitialMedia().then((List<SharedMediaFile> value) {
+    ReceiveSharingIntent.instance.getInitialMedia().then((
+      List<SharedMediaFile> value,
+    ) {
       _handleSharedText(value);
     });
   }
@@ -294,15 +299,16 @@ class _HomeScreenState extends State<HomeScreen> {
                                           onPressed: () =>
                                               _openScriptEditor(script),
                                         ),
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.delete_outline,
-                                            size: 18,
-                                            color: Colors.redAccent,
+                                        if (script.id != '1')
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                              size: 18,
+                                              color: Colors.redAccent,
+                                            ),
+                                            onPressed: () =>
+                                                _deleteScript(script),
                                           ),
-                                          onPressed: () =>
-                                              _deleteScript(script),
-                                        ),
                                       ],
                                     ),
                                     Text(

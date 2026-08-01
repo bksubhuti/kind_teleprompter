@@ -24,10 +24,15 @@ Simply read your script aloud! The completely offline voice tracking engine matc
 
 Available Features:
 1. Completely Offline Voice Tracking for privacy and reliability.
-2. Built-in Video Recorder with front and back camera support.
-3. Adjustable Video Resolution settings.
-4. Customizable text display (Font Size, Overlay Opacity, and Reading Position).
-5. Advanced voice tracking controls (Lookahead Words and Match Strictness).
+2. Built-in Video Recorder with front and back camera support, and camera exposure locking.
+3. Voice Command (not working yet)s: Say "Loving Kindness Start Recording", "Loving Kindness Stop Recording", "Loving Kindness Pause Recording", or "Loving Kindness Resume Recording" while reading to control the camera entirely hands-free!
+4. Tap Navigation: Tap on any word in the teleprompter to instantly jump to that place in the script.
+5. Quick Script Creation: Kind Teleprompter accepts "shares"! Simply select any text from WhatsApp or other apps, tap "Share", and select Kind Teleprompter to automatically create a new script.
+6. Adjustable Video Resolution settings, Customizable text display, and Advanced voice tracking controls.
+
+If highlighting lag distracts you, you can turn it off in the settings.
+
+Note: The floating window (PIP) feature was removed due to technical challenges, such as audio conflicts on Android and strict PIP limitations on iOS.
 
 Try reading this sentence now to watch the voice tracking in action!''',
           createdAt: DateTime.now(),
@@ -73,6 +78,7 @@ Start cultivating goodwill today—for yourself, for those you love, and for all
   }
 
   static Future<void> deleteScript(String id) async {
+    if (id == '1') return; // Prevent deleting the manual script
     final scripts = await loadScripts();
     scripts.removeWhere((s) => s.id == id);
     await saveScripts(scripts);

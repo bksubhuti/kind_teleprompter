@@ -7,6 +7,7 @@ import 'system_speech_engine.dart';
 class SpeechService {
   late final SpeechEngine _engine;
   String _lastMatchedWord = '';
+  int? lastMatchedWordIndex;
 
   bool get isListening => _engine.isListening;
   bool get isAvailable => _engine.isAvailable;
@@ -43,6 +44,7 @@ class SpeechService {
 
   Future<void> stopListening() async {
     _lastMatchedWord = '';
+    lastMatchedWordIndex = null;
     await _engine.stopListening();
   }
 
@@ -120,6 +122,7 @@ class SpeechService {
       if (lastSpoken == expectedNextWord &&
           !trivialWords.contains(expectedNextWord)) {
         _lastMatchedWord = expectedNextWord;
+        lastMatchedWordIndex = nextValidIdx;
         int advanced = nextValidIdx + 1;
         while (advanced < scriptWords.length && scriptWords[advanced].skip) {
           advanced++;
@@ -161,12 +164,12 @@ class SpeechService {
       'those',
     };
 
-    bool isMatch(int scriptIdx, {int strictnessOverride = 0}) {
+    int? isMatch(int scriptIdx, {int strictnessOverride = 0}) {
       final candidateWord = scriptWords[scriptIdx].clean;
-      if (!spokenClean.contains(candidateWord)) return false;
+      if (!spokenClean.contains(candidateWord)) return null;
 
       if (spokenClean.length == 1) {
-        return !stopWords.contains(candidateWord);
+        return !stopWords.contains(candidateWord) ? scriptIdx : null;
       }
 
       // For multi-word matching, only count NON-stop-words toward the match.
@@ -179,6 +182,9 @@ class SpeechService {
       int validWordsChecked = 0;
       int maxCheck = spokenClean.length + 2;
       Set<String> spokenRemaining = Set.from(spokenClean);
+      int lastMatchedIdx = scriptIdx;
+
+      int gap = 0;
 
       while (sIdx < scriptWords.length && validWordsChecked < maxCheck) {
         if (scriptWords[sIdx].skip) {
@@ -189,10 +195,16 @@ class SpeechService {
         final w = scriptWords[sIdx].clean;
         if (spokenRemaining.contains(w)) {
           totalMatchCount++;
+          lastMatchedIdx = sIdx;
           if (!stopWords.contains(w)) {
             substantiveMatchCount++;
           }
           spokenRemaining.remove(w);
+          gap = 0; // reset gap on match
+        } else {
+          gap++;
+          if (gap > 2)
+            break; // if 3 consecutive words don't match, stop looking forward
         }
 
         sIdx++;
@@ -205,7 +217,10 @@ class SpeechService {
 
       // Must have at least 1 non-stop-word match, AND meet the strictness threshold
       // (using substantive count so pure stop-word matches like "you to" are rejected)
-      return substantiveMatchCount >= 1 && totalMatchCount >= required;
+      if (substantiveMatchCount >= 1 && totalMatchCount >= required) {
+        return lastMatchedIdx;
+      }
+      return null;
     }
 
     int? searchRange(
@@ -220,16 +235,24 @@ class SpeechService {
       if (isBackward) {
         for (int i = actualStart; i >= actualEnd; i--) {
           if (scriptWords[i].skip) continue;
-          if (isMatch(i, strictnessOverride: strictnessOverride)) return i;
+          final matchEndIdx = isMatch(
+            i,
+            strictnessOverride: strictnessOverride,
+          );
+          if (matchEndIdx != null) return matchEndIdx;
         }
       } else {
         for (int i = actualStart; i <= actualEnd; i++) {
           if (scriptWords[i].skip) continue;
-          if (isMatch(i, strictnessOverride: strictnessOverride)) {
+          final matchEndIdx = isMatch(
+            i,
+            strictnessOverride: strictnessOverride,
+          );
+          if (matchEndIdx != null) {
             if (scriptWords[i].clean == _lastMatchedWord && i == currentIndex) {
               continue; // Prevent getting stuck
             }
-            return i;
+            return matchEndIdx;
           }
         }
       }
@@ -255,6 +278,7 @@ class SpeechService {
 
     if (matchedIdx != null) {
       _lastMatchedWord = scriptWords[matchedIdx].clean;
+      lastMatchedWordIndex = matchedIdx;
       final newIndex = matchedIdx + 1;
 
       int advanced = newIndex;
@@ -269,5 +293,6 @@ class SpeechService {
 
   void resetMatchState() {
     _lastMatchedWord = '';
+    lastMatchedWordIndex = null;
   }
 }
