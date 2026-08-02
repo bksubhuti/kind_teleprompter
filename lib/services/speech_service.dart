@@ -52,6 +52,7 @@ class SpeechService {
   // Acknowledgment: The core logic of this voice-tracking lookahead
   // algorithm is heavily inspired by kosuvorov's VoicePrompter:
   // https://github.com/kosuvorov/VoicePrompter
+  // Enhancements added by Bhante Subhuti
 
   /// Match spoken words against script words, with strict accuracy requirements.
   int matchWords(

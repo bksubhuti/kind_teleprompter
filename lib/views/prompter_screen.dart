@@ -61,12 +61,11 @@ class _PrompterScreenState extends State<PrompterScreen>
   String _ignoredTranscriptPrefix = '';
 
   // Voice command tracking (sliding pointer)
-  List<String> _recentSpokenWords = [];
-  int _commandCursor = 0;
   DateTime? _lastCommandTime;
   static const int _maxRecentWords = 20;
-  static const int _commandCooldownMs = 1100;
-
+  // Voice command tracking – simple + reliable
+  String _lastExecutedCommand = ''; // the exact phrase we last fired
+  static const int _commandCooldownMs = 500; // 0.5 s is enough
   bool _isFlashOn = false;
   bool _isCameraSettingsExpanded = false;
   double _exposureOffset = 0.0;
@@ -484,17 +483,16 @@ class _PrompterScreenState extends State<PrompterScreen>
 
       String transcript = _speechService.recognizedTextNotifier.value;
 
-      // --- Script-side ignore prefix (keep this – it is still useful for word tracking) ---
+      // Script-side ignore prefix (unchanged – keeps highlighting stable)
       if (_ignoredTranscriptPrefix.isNotEmpty) {
         if (transcript.startsWith(_ignoredTranscriptPrefix)) {
           transcript = transcript.substring(_ignoredTranscriptPrefix.length);
         } else {
-          // Engine likely reset (e.g., new sentence), so we can clear the prefix
           _ignoredTranscriptPrefix = '';
         }
       }
 
-      // --- Build clean spoken words for BOTH script matching and commands ---
+      // Clean spoken words
       final spokenWords = transcript
           .trim()
           .toLowerCase()
@@ -510,83 +508,69 @@ class _PrompterScreenState extends State<PrompterScreen>
       if (spokenWords.isEmpty) return;
 
       // ────────────────────────────────────────────────
-      // 1. Update rolling recent-words buffer + command cursor
+      // COMMAND DETECTION (simple recent-window version)
       // ────────────────────────────────────────────────
-      _recentSpokenWords = spokenWords.length > _maxRecentWords
-          ? spokenWords.sublist(spokenWords.length - _maxRecentWords)
-          : List.from(spokenWords);
+      // Look only at the last 8 words – enough for the longest command
+      // ────────────────────────────────────────────────
+      // COMMAND DETECTION
+      // ────────────────────────────────────────────────
+      final recent = spokenWords.length > 6
+          ? spokenWords.sublist(spokenWords.length - 6)
+          : spokenWords;
+      final recentJoined = recent.join(' ');
 
-      // Keep cursor valid (engine may have reset the transcript)
-      if (_commandCursor > _recentSpokenWords.length) {
-        _commandCursor = 0;
-      }
-
-      // ────────────────────────────────────────────────
-      // 2. Command detection using the sliding pointer
-      // ────────────────────────────────────────────────
       final now = DateTime.now();
       final canFire =
           _lastCommandTime == null ||
           now.difference(_lastCommandTime!).inMilliseconds > _commandCooldownMs;
 
       if (canFire) {
-        // Look only at the *unconsumed* part of the recent buffer
-        final unconsumed = _recentSpokenWords.sublist(_commandCursor);
-        bool tryCommand(String phrase, VoidCallback action) {
-          final phraseWords = phrase.split(' ');
-          final phraseLen = phraseWords.length;
-          if (unconsumed.length < phraseLen) return false;
-
-          // Slide a window over the unconsumed words
-          for (int i = 0; i <= unconsumed.length - phraseLen; i++) {
-            bool match = true;
-            for (int j = 0; j < phraseLen; j++) {
-              if (unconsumed[i + j] != phraseWords[j]) {
-                match = false;
-                break;
-              }
-            }
-            if (match) {
-              // Found it – advance the cursor past this phrase
-              _commandCursor += i + phraseLen;
-              if (_commandCursor > _recentSpokenWords.length) {
-                _commandCursor = _recentSpokenWords.length;
-              }
-
-              _lastCommandTime = now;
-              action();
-              return true;
-            }
+        void tryCommand(String phrase, VoidCallback action) {
+          if (recentJoined.contains(phrase) && phrase != _lastExecutedCommand) {
+            _lastCommandTime = now;
+            _lastExecutedCommand = phrase;
+            _ignoredTranscriptPrefix =
+                _speechService.recognizedTextNotifier.value;
+            action();
           }
-          return false;
         }
 
-        // Order matters a little – longer / more specific first is safer
-        if (tryCommand('loving kindness start recording', () {
+        // Start / Resume
+        tryCommand('loving kindness start', () {
           if (!_isRecording) {
             _toggleRecording();
           } else if (_isRecordingPaused) {
             _togglePauseRecording();
           }
-        })) {
-          // already handled
-        } else if (tryCommand('loving kindness stop recording', () {
-          if (_isRecording) _toggleRecording();
-        })) {
-          // already handled
-        } else if (tryCommand('loving kindness pause recording', () {
-          if (_isRecording && !_isRecordingPaused) _togglePauseRecording();
-        })) {
-          // already handled
-        } else if (tryCommand('loving kindness resume recording', () {
-          if (_isRecording && _isRecordingPaused) _togglePauseRecording();
-        })) {
-          // already handled
-        }
-      }
+        });
 
+        // Stop
+        tryCommand('loving kindness stop', () {
+          if (_isRecording) _toggleRecording();
+        });
+
+        // Pause (with common mis-hearings of “pause”)
+        if (recentJoined.contains('loving kindness pause') ||
+            recentJoined.contains('loving kindness pose') ||
+            recentJoined.contains('loving kindness paws') ||
+            recentJoined.contains('loving kindness posts') ||
+            recentJoined.contains('loving kindness force')) {
+          if (_isRecording && !_isRecordingPaused) {
+            _lastCommandTime = now;
+            _lastExecutedCommand = 'loving kindness pause';
+            _ignoredTranscriptPrefix =
+                _speechService.recognizedTextNotifier.value;
+            _togglePauseRecording();
+          }
+        }
+
+        // Resume
+        tryCommand('loving kindness resume', () {
+          if (_isRecording && _isRecordingPaused) _togglePauseRecording();
+        });
+      }
       // ────────────────────────────────────────────────
-      // 3. Normal script word matching (unchanged logic)
+      // SCRIPT WORD MATCHING (completely unchanged)
       // ────────────────────────────────────────────────
       final lookahead = _settings.lookaheadWords;
       final matchWordsList = spokenWords.length > lookahead
@@ -601,7 +585,6 @@ class _PrompterScreenState extends State<PrompterScreen>
         _settings.matchStrictness,
       );
 
-      // Only move FORWARD, never backward — prevents flickering
       if (newIndex > _currentWordIndex) {
         setState(() {
           _currentWordIndex = newIndex;
@@ -628,7 +611,6 @@ class _PrompterScreenState extends State<PrompterScreen>
       'stop',
       'pause',
       'resume',
-      'recording',
     ]);
 
     final biasString = uniqueWords.join(' ');
@@ -773,8 +755,7 @@ class _PrompterScreenState extends State<PrompterScreen>
             _currentWordIndex = idx;
             _ignoredTranscriptPrefix =
                 _speechService.recognizedTextNotifier.value;
-            _commandCursor = 0;
-            _recentSpokenWords.clear();
+            _lastExecutedCommand = ''; // ← add this
             _speechService.resetMatchState();
           });
           _scrollToCurrentWord(force: true);
