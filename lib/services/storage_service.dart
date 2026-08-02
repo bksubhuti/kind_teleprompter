@@ -25,7 +25,7 @@ Simply read your script aloud! The completely offline voice tracking engine matc
 Available Features:
 1. Completely Offline Voice Tracking for privacy and reliability.
 2. Built-in Video Recorder with front and back camera support, and camera exposure locking.
-3. Voice Command (not working yet)s: Say "Loving Kindness Start Recording", "Loving Kindness Stop Recording", "Loving Kindness Pause Recording", or "Loving Kindness Resume Recording" while reading to control the camera entirely hands-free!
+3. Voice Commands: Say "Loving Kindness Start", "Loving Kindness Stop", "Loving Kindness Pause", or "Loving Kindness Resume " while reading to control the camera entirely hands-free!
 4. Tap Navigation: Tap on any word in the teleprompter to instantly jump to that place in the script.
 5. Quick Script Creation: Kind Teleprompter accepts "shares"! Simply select any text from WhatsApp or other apps, tap "Share", and select Kind Teleprompter to automatically create a new script.
 6. Adjustable Video Resolution settings, Customizable text display, and Advanced voice tracking controls.
