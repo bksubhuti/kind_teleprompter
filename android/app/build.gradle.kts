@@ -39,6 +39,13 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            excludes.add("**/x86/**")
+            excludes.add("**/x86_64/**")
+        }
+    }
+
     signingConfigs {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias")
@@ -69,4 +76,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Force JNA 5.15.0 to fix 16KB page size crash with libjnidispatch.so on Android 15
+    implementation("net.java.dev.jna:jna:5.15.0@aar")
 }

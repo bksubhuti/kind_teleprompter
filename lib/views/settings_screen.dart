@@ -6,6 +6,7 @@ import '../services/storage_service.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -17,11 +18,22 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late PrompterSettings _settings;
   bool _isLoading = true;
+  String _version = '';
 
   @override
   void initState() {
     super.initState();
     _loadSettings();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    if (mounted) {
+      setState(() {
+        _version = '${info.version}+${info.buildNumber}';
+      });
+    }
   }
 
   Future<void> _loadSettings() async {
@@ -598,11 +610,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     showLicensePage(
                       context: context,
                       applicationName: 'Kind Teleprompter',
-                      applicationVersion: '1.0.0',
+                      applicationVersion: _version.isNotEmpty
+                          ? _version
+                          : '1.0.0',
                       applicationLegalese: '\u00a9 2026 Bhante Subhuti',
                     );
                   },
                 ),
+                if (_version.isNotEmpty) ...[
+                  const Divider(height: 1, color: Colors.white12),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.verified,
+                      color: Colors.amberAccent,
+                    ),
+                    title: const Text(
+                      'Version',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    trailing: Text(
+                      _version,
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -154,16 +154,17 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
+        toolbarHeight: 80,
+        leadingWidth: 80,
         backgroundColor: const Color(0xFF1E1E1E),
-        title: Row(
-          children: [
-            Image.asset('assets/images/logo.png', width: 24, height: 24),
-            const SizedBox(width: 8),
-            const Text(
-              'Kind Teleprompter',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-          ],
+        centerTitle: true,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 16.0, top: 12.0, bottom: 12.0),
+          child: Image.asset('assets/images/logo.png', fit: BoxFit.contain),
+        ),
+        title: const Text(
+          'Kind Teleprompter',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22),
         ),
         actions: [
           IconButton(
@@ -290,7 +291,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                             );
                                           },
                                         ),
-                                        if (script.id != '1' && script.id != '2')
+                                        if (script.id != '1' &&
+                                            script.id != '2')
                                           IconButton(
                                             icon: const Icon(
                                               Icons.edit,
@@ -300,7 +302,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                             onPressed: () =>
                                                 _openScriptEditor(script),
                                           ),
-                                        if (script.id != '1' && script.id != '2')
+                                        if (script.id != '1' &&
+                                            script.id != '2')
                                           IconButton(
                                             icon: const Icon(
                                               Icons.delete_outline,

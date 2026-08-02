@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:gallery_saver_plus/gallery_saver.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:simple_pip_mode/pip_widget.dart';
 import '../models/script.dart';
 import '../models/script_word.dart';
@@ -322,14 +323,33 @@ class _PrompterScreenState extends State<PrompterScreen>
           }
 
           if (mounted) {
+            final String pathText = backupPath != null ? '\n$backupPath' : '';
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(
-                  success == true
-                      ? 'Saved to Gallery & Downloads!\n$backupPath'
-                      : 'Saved to Downloads folder!\n$backupPath',
+                content: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        success == true
+                            ? 'Saved to Gallery!$pathText'
+                            : (backupPath != null
+                                  ? 'Saved to Downloads folder!$pathText'
+                                  : 'Failed to save video.'),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.share),
+                      color: Colors.blueAccent,
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                        Share.shareXFiles([
+                          XFile(file.path),
+                        ], text: 'My Kind Teleprompter Video');
+                      },
+                    ),
+                  ],
                 ),
-                duration: const Duration(seconds: 5),
+                duration: const Duration(seconds: 8),
               ),
             );
           }
