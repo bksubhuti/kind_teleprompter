@@ -5,18 +5,20 @@ import '../models/prompter_settings.dart';
 class StorageService {
   static const String _scriptsKey = 'prompter_scripts_list';
   static const String _settingsKey = 'prompter_settings_key';
+  static const String _defaultScriptsVersionKey = 'default_scripts_version';
+  static const int _currentDefaultScriptsVersion = 2;
 
   static Future<List<Script>> loadScripts() async {
     final prefs = await SharedPreferences.getInstance();
     final List<String>? rawList = prefs.getStringList(_scriptsKey);
+    final int defaultScriptsVersion =
+        prefs.getInt(_defaultScriptsVersionKey) ?? 0;
 
-    if (rawList == null || rawList.isEmpty) {
-      // Create initial sample scripts
-      final defaultScripts = [
-        Script(
-          id: '1',
-          title: '🎤 Welcome & Features Demo',
-          content: '''Welcome to Kind Teleprompter!
+    final defaultScripts = [
+      Script(
+        id: '1',
+        title: '🎤 Welcome & Features Demo',
+        content: '''Welcome to Kind Teleprompter!
 
 This teleprompter is designed to follow your spoken voice in real time as you record videos.
 
@@ -35,29 +37,71 @@ If highlighting lag distracts you, you can turn it off in the settings.
 Note: The floating window (PIP) feature was removed due to technical challenges, such as audio conflicts on Android and strict PIP limitations on iOS.
 
 Try reading this sentence now to watch the voice tracking in action!''',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        ),
-        Script(
-          id: '2',
-          title: '🧘 Loving-Kindness: 11 Life-Changing Benefits',
-          content: '''
-You should practice loving-kindness because you will get many benefits. The Buddha said there were eleven benefits, but these are the most important ones to know.
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+      Script(
+        id: '2',
+        title: 'Loving-Kindness: 11 Benefits',
+        content: '''
+You should practice loving-kindness because you will get many benefits. The Buddha lists eleven benefits in the Mettānisaṃsa Sutta, but here are the ones that matter most for daily life.
 First, your daily rest completely changes. When you cultivate genuine goodwill toward all beings, you fall asleep easily, wake up feeling refreshed, and no longer suffer from nightmares or restless thoughts.
 Second, your connection with the world around you changes. Human beings will naturally love and trust you, and non-human beings will feel calm and safe in your presence. On top of that, mind-made protections arise to one with a mind steeped in love.
 Third, your mind and body reflect this inner peace. Your mental focus sharpens, allowing you to enter deep concentration with ease. Your facial expression becomes radiant and serene, putting everyone around you at ease.
-Finally, when the end of your life approaches, you pass away without confusion, remaining peaceful and mindful. Because of that serene state of mind, you set up a happy rebirth in a peaceful, heavenly realm.
+Finally, when the end of your life approaches, you pass away without confusion, remaining peaceful and mindful. Because of that serene state of mind, you set up a happy new existence in a peaceful heavenly realm.
 Start cultivating goodwill today—for yourself, for those you love, and for all beings everywhere.''',
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        ),
-      ];
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    ];
 
+    if (rawList == null || rawList.isEmpty) {
+      // Create initial sample scripts
       await saveScripts(defaultScripts);
+      await prefs.setInt(
+        _defaultScriptsVersionKey,
+        _currentDefaultScriptsVersion,
+      );
       return defaultScripts;
     }
 
-    return rawList.map((item) => Script.fromJson(item)).toList();
+    List<Script> scripts = rawList
+        .map((item) => Script.fromJson(item))
+        .toList();
+
+    if (defaultScriptsVersion < _currentDefaultScriptsVersion) {
+      bool updated = false;
+      for (final defaultScript in defaultScripts) {
+        final index = scripts.indexWhere((s) => s.id == defaultScript.id);
+        if (index >= 0) {
+          // Update title and content of existing default script
+          scripts[index] = scripts[index].copyWith(
+            title: defaultScript.title,
+            content: defaultScript.content,
+            updatedAt: DateTime.now(),
+          );
+          updated = true;
+        } else {
+          // Re-insert the default script if it's missing (e.g. was deleted)
+          if (defaultScript.id == '1') {
+            scripts.insert(0, defaultScript);
+          } else {
+            scripts.add(defaultScript);
+          }
+          updated = true;
+        }
+      }
+
+      if (updated) {
+        await saveScripts(scripts);
+      }
+      await prefs.setInt(
+        _defaultScriptsVersionKey,
+        _currentDefaultScriptsVersion,
+      );
+    }
+
+    return scripts;
   }
 
   static Future<void> saveScripts(List<Script> scripts) async {
@@ -78,7 +122,7 @@ Start cultivating goodwill today—for yourself, for those you love, and for all
   }
 
   static Future<void> deleteScript(String id) async {
-    if (id == '1') return; // Prevent deleting the manual script
+    if (id == '1' || id == '2') return; // Prevent deleting the default scripts
     final scripts = await loadScripts();
     scripts.removeWhere((s) => s.id == id);
     await saveScripts(scripts);
