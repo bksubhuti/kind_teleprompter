@@ -290,16 +290,17 @@ class _HomeScreenState extends State<HomeScreen> {
                                             );
                                           },
                                         ),
-                                        IconButton(
-                                          icon: const Icon(
-                                            Icons.edit,
-                                            size: 18,
-                                            color: Colors.white54,
+                                        if (script.id != '1' && script.id != '2')
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.edit,
+                                              size: 18,
+                                              color: Colors.white54,
+                                            ),
+                                            onPressed: () =>
+                                                _openScriptEditor(script),
                                           ),
-                                          onPressed: () =>
-                                              _openScriptEditor(script),
-                                        ),
-                                        if (script.id != '1')
+                                        if (script.id != '1' && script.id != '2')
                                           IconButton(
                                             icon: const Icon(
                                               Icons.delete_outline,
