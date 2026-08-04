@@ -166,6 +166,14 @@ class _PrompterScreenState extends State<PrompterScreen>
       case 'medium':
         res = ResolutionPreset.medium;
         break;
+      case 'veryHigh':
+      case '1080p':
+        res = ResolutionPreset.veryHigh;
+        break;
+      case 'ultraHigh':
+      case '4k':
+        res = ResolutionPreset.ultraHigh;
+        break;
       case 'max':
         res = ResolutionPreset.max;
         break;
@@ -1149,14 +1157,28 @@ class _PrompterScreenState extends State<PrompterScreen>
                               const PopupMenuItem(
                                 value: 'high',
                                 child: Text(
-                                  'High',
+                                  'High (720p 16:9)',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'veryHigh',
+                                child: Text(
+                                  'FHD (1080p 16:9)',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'ultraHigh',
+                                child: Text(
+                                  '4K (2160p 16:9)',
                                   style: TextStyle(color: Colors.white),
                                 ),
                               ),
                               const PopupMenuItem(
                                 value: 'max',
                                 child: Text(
-                                  'Max',
+                                  'Max (Sensor 4:3)',
                                   style: TextStyle(color: Colors.white),
                                 ),
                               ),

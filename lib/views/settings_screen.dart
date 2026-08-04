@@ -156,10 +156,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: const TextStyle(color: Colors.amberAccent),
                     underline: const SizedBox(),
                     items: const [
-                      DropdownMenuItem(value: 'low', child: Text('Low')),
-                      DropdownMenuItem(value: 'medium', child: Text('Medium')),
-                      DropdownMenuItem(value: 'high', child: Text('High')),
-                      DropdownMenuItem(value: 'max', child: Text('Max')),
+                      DropdownMenuItem(value: 'low', child: Text('Low (360p)')),
+                      DropdownMenuItem(value: 'medium', child: Text('Medium (480p)')),
+                      DropdownMenuItem(value: 'high', child: Text('High (720p 16:9)')),
+                      DropdownMenuItem(value: 'veryHigh', child: Text('FHD (1080p 16:9)')),
+                      DropdownMenuItem(value: 'ultraHigh', child: Text('4K (2160p 16:9)')),
+                      DropdownMenuItem(value: 'max', child: Text('Max (Full Sensor 4:3)')),
                     ],
                     onChanged: (String? newValue) {
                       if (newValue != null) {

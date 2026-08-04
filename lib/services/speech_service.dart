@@ -17,7 +17,7 @@ class SpeechService {
   final ValueNotifier<double> soundLevelNotifier = ValueNotifier(0.0);
 
   SpeechService() {
-    if (Platform.isIOS) {
+    if (!Platform.isAndroid) {
       _engine = SystemSpeechEngine();
     } else {
       _engine = VoskSpeechEngine();

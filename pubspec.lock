@@ -64,6 +64,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.10.2"
+  camera_macos:
+    dependency: "direct main"
+    description:
+      name: camera_macos
+      sha256: "98f60208d84d6aff4818eea694cda6473cb643136fa41b4b3053cfbf326e25b0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   camera_platform_interface:
     dependency: transitive
     description:

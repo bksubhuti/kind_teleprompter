@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
@@ -27,22 +28,24 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _loadData();
 
-    // Listen to media sharing coming from outside the app while the app is in the memory.
-    _intentSub = ReceiveSharingIntent.instance.getMediaStream().listen(
-      (List<SharedMediaFile> value) {
-        _handleSharedText(value);
-      },
-      onError: (err) {
-        debugPrint("getIntentDataStream error: $err");
-      },
-    );
+    if (Platform.isAndroid || Platform.isIOS) {
+      // Listen to media sharing coming from outside the app while the app is in the memory.
+      _intentSub = ReceiveSharingIntent.instance.getMediaStream().listen(
+        (List<SharedMediaFile> value) {
+          _handleSharedText(value);
+        },
+        onError: (err) {
+          debugPrint("getIntentDataStream error: $err");
+        },
+      );
 
-    // Get the media sharing coming from outside the app while the app is closed.
-    ReceiveSharingIntent.instance.getInitialMedia().then((
-      List<SharedMediaFile> value,
-    ) {
-      _handleSharedText(value);
-    });
+      // Get the media sharing coming from outside the app while the app is closed.
+      ReceiveSharingIntent.instance.getInitialMedia().then((
+        List<SharedMediaFile> value,
+      ) {
+        _handleSharedText(value);
+      });
+    }
   }
 
   void _handleSharedText(List<SharedMediaFile> value) {
