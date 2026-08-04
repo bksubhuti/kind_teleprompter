@@ -13,6 +13,7 @@ import '../services/speech_service.dart';
 import '../services/external_mic_service.dart';
 import '../widgets/control_bar.dart';
 import '../widgets/speech_indicator.dart';
+import '../widgets/grid_overlay_painter.dart';
 
 class PrompterScreen extends StatefulWidget {
   final Script script;
@@ -72,6 +73,17 @@ class _PrompterScreenState extends State<PrompterScreen>
   double _exposureOffset = 0.0;
   double _minExposureOffset = 0.0;
   double _maxExposureOffset = 0.0;
+
+  // Zoom & Tap-to-Focus tracking
+  double _minZoom = 1.0;
+  double _maxZoom = 1.0;
+  double _currentZoom = 1.0;
+  double _baseZoom = 1.0;
+  bool _showZoomBadge = false;
+  Timer? _zoomBadgeTimer;
+
+  Offset? _focusTargetPosition;
+  Timer? _focusTargetTimer;
 
   @override
   void initState() {
@@ -218,14 +230,93 @@ class _PrompterScreenState extends State<PrompterScreen>
         _exposureOffset = 0.0;
         _isAeAfLocked = false;
         _isFlashOn = false;
+
+        _minZoom = await _cameraController!.getMinZoomLevel();
+        final rawMaxZoom = await _cameraController!.getMaxZoomLevel();
+        _maxZoom = rawMaxZoom.clamp(_minZoom, 8.0);
+        _currentZoom = 1.0;
+        _baseZoom = 1.0;
       } catch (e) {
-        debugPrint('Error getting exposure limits: $e');
+        debugPrint('Error getting exposure/zoom limits: $e');
       }
     }
 
     if (mounted) {
       setState(() {});
     }
+  }
+
+  void _onScaleStart(ScaleStartDetails details) {
+    if (details.pointerCount >= 2) {
+      _baseZoom = _currentZoom;
+    }
+  }
+
+  void _onScaleUpdate(ScaleUpdateDetails details) {
+    if (_cameraController == null || !_cameraController!.value.isInitialized)
+      return;
+    if (details.pointerCount >= 2) {
+      final newZoom = (_baseZoom * details.scale).clamp(_minZoom, _maxZoom);
+      _setZoom(newZoom);
+    }
+  }
+
+  Future<void> _setZoom(double zoomLevel) async {
+    if (_cameraController == null || !_cameraController!.value.isInitialized)
+      return;
+    try {
+      final targetZoom = zoomLevel.clamp(_minZoom, _maxZoom);
+      await _cameraController!.setZoomLevel(targetZoom);
+      setState(() {
+        _currentZoom = targetZoom;
+        _showZoomBadge = true;
+      });
+      _zoomBadgeTimer?.cancel();
+      _zoomBadgeTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) {
+          setState(() => _showZoomBadge = false);
+        }
+      });
+    } catch (e) {
+      debugPrint('Error setting zoom: $e');
+    }
+  }
+
+  Future<void> _onCameraTap(
+    TapUpDetails details,
+    BoxConstraints constraints,
+  ) async {
+    if (!_settings.allowTapToFocus) return; // Deactivated when OFF in Settings
+
+    final controller = _cameraController;
+    if (controller == null || !controller.value.isInitialized) return;
+
+    final Offset localPosition = details.localPosition;
+    final double dx = (localPosition.dx / constraints.maxWidth).clamp(0.0, 1.0);
+    final double dy = (localPosition.dy / constraints.maxHeight).clamp(
+      0.0,
+      1.0,
+    );
+
+    try {
+      await controller.setFocusPoint(Offset(dx, dy));
+      await controller.setExposurePoint(Offset(dx, dy));
+      await controller.setFocusMode(FocusMode.auto);
+      await controller.setExposureMode(ExposureMode.auto);
+    } catch (e) {
+      debugPrint('Error setting tap focus/exposure point: $e');
+    }
+
+    setState(() {
+      _focusTargetPosition = localPosition;
+    });
+
+    _focusTargetTimer?.cancel();
+    _focusTargetTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) {
+        setState(() => _focusTargetPosition = null);
+      }
+    });
   }
 
   Future<void> _setCameraMode(String mode) async {
@@ -904,401 +995,632 @@ class _PrompterScreenState extends State<PrompterScreen>
   Widget _buildMainUI(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          // 0. Camera Background
-          if (_cameraController != null &&
-              _cameraController!.value.isInitialized)
-            Positioned.fill(
-              child: Opacity(
-                opacity: _showCameraPreview ? 1.0 : 0.0,
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  alignment: Alignment.center,
-                  child: SizedBox(
-                    width:
-                        MediaQuery.of(context).orientation ==
-                            Orientation.portrait
-                        ? (_cameraController!.value.previewSize?.height ?? 1080)
-                        : (_cameraController!.value.previewSize?.width ?? 1920),
-                    height:
-                        MediaQuery.of(context).orientation ==
-                            Orientation.portrait
-                        ? (_cameraController!.value.previewSize?.width ?? 1920)
-                        : (_cameraController!.value.previewSize?.height ??
-                              1080),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          return Stack(
+            children: [
+              // 0. Camera Background
+              if (_cameraController != null &&
+                  _cameraController!.value.isInitialized)
+                Positioned.fill(
+                  child: Opacity(
+                    opacity: _showCameraPreview ? 1.0 : 0.0,
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      child: SizedBox(
+                        width:
+                            MediaQuery.of(context).orientation ==
+                                Orientation.portrait
+                            ? (_cameraController!.value.previewSize?.height ??
+                                  1080)
+                            : (_cameraController!.value.previewSize?.width ??
+                                  1920),
+                        height:
+                            MediaQuery.of(context).orientation ==
+                                Orientation.portrait
+                            ? (_cameraController!.value.previewSize?.width ??
+                                  1920)
+                            : (_cameraController!.value.previewSize?.height ??
+                                  1080),
+                        child: Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.identity()
+                            ..scale(
+                              _settings.mirrorCameraPreview ? -1.0 : 1.0,
+                              1.0,
+                              1.0,
+                            ),
+                          child: CameraPreview(_cameraController!),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Positioned.fill(child: Container(color: Colors.black)),
+
+              // 1. Framing Grid Overlay
+              if (_showCameraPreview && _settings.showGridOverlay)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: RuleOfThirdsPainter()),
+                  ),
+                ),
+
+              // 2. Teleprompter Text Canvas & Multi-Touch Gestures
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onScaleStart: _onScaleStart,
+                  onScaleUpdate: _onScaleUpdate,
+                  onTapUp: (details) => _onCameraTap(details, constraints),
+                  child: Container(
+                    color: Colors.black.withOpacity(1.0 - _opacity),
                     child: Transform(
                       alignment: Alignment.center,
                       transform: Matrix4.identity()
-                        ..scale(_settings.mirrorCameraPreview ? -1.0 : 1.0, 1.0, 1.0),
-                      child: CameraPreview(_cameraController!),
+                        ..scale(_isMirrored ? -1.0 : 1.0, 1.0, 1.0),
+                      child: _buildScriptWrap(isPip: false),
                     ),
                   ),
                 ),
               ),
-            )
-          else
-            Positioned.fill(child: Container(color: Colors.black)),
 
-          // 1. Teleprompter Text Canvas
-          Positioned.fill(
-            child: Container(
-              color: Colors.black.withOpacity(1.0 - _opacity),
-              child: Transform(
-                alignment: Alignment.center,
-                transform: Matrix4.identity()
-                  ..scale(_isMirrored ? -1.0 : 1.0, 1.0, 1.0),
-                child: _buildScriptWrap(isPip: false),
-              ),
-            ),
-          ),
-
-          // 2. Top Action Bar & Voice Indicator
-          Positioned(
-            top: MediaQuery.of(context).padding.top + 8,
-            left: 12,
-            right: 12,
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: Colors.black54,
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-                const SizedBox(width: 8),
-
-                if (_hasExternalMic) ...[
-                  const SizedBox(width: 8),
-                  Tooltip(
-                    message: _externalMicName ?? 'External Mic',
+              // 3. Tap-to-Focus Target Ring Overlay
+              if (_focusTargetPosition != null)
+                Positioned(
+                  left: _focusTargetPosition!.dx - 24,
+                  top: _focusTargetPosition!.dy - 24,
+                  child: IgnorePointer(
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
+                      width: 48,
+                      height: 48,
                       decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.mic_external_on,
-                            color: Colors.greenAccent,
-                            size: 20,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'EXT',
-                            style: TextStyle(
-                              color: Colors.greenAccent,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        border: Border.all(
+                          color: Colors.amberAccent,
+                          width: 2.5,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black45, blurRadius: 4),
                         ],
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.center_focus_strong,
+                          color: Colors.amberAccent,
+                          size: 22,
+                        ),
                       ),
                     ),
                   ),
-                ],
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SpeechIndicator(
-                    isListening: _isVoiceActivated,
-                    recognizedTextListenable:
-                        _speechService.recognizedTextNotifier,
-                    soundLevelListenable: _speechService.soundLevelNotifier,
-                    onToggleListen: () {
-                      if (_isVoiceActivated) {
-                        _stopVoiceTracking();
-                        setState(() => _isVoiceActivated = false);
-                      } else {
-                        _startVoiceTracking();
-                        setState(() => _isVoiceActivated = true);
-                      }
-                    },
-                  ),
                 ),
-                if (_cameras.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _isCameraSettingsExpanded = !_isCameraSettingsExpanded;
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.tune,
-                            color: _isCameraSettingsExpanded
-                                ? Colors.amber
-                                : Colors.white,
-                            size: 20,
+
+              // 4. Floating Zoom Badge Indicator Overlay
+              if (_showZoomBadge)
+                Positioned(
+                  bottom: 120,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: GestureDetector(
+                      onTap: () => _setZoom(1.0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.85),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.amberAccent.withOpacity(0.9),
+                            width: 1.5,
                           ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            _isCameraSettingsExpanded
-                                ? Icons.arrow_drop_up
-                                : Icons.arrow_drop_down,
-                            color: _isCameraSettingsExpanded
-                                ? Colors.amber
-                                : Colors.white70,
-                            size: 16,
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black54, blurRadius: 6),
+                          ],
+                        ),
+                        child: Text(
+                          'Zoom: ${_currentZoom.toStringAsFixed(1)}x  (Tap to reset 1x)',
+                          style: const TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ],
-              ],
-            ),
-          ),
+                ),
 
-          // Camera Controls Layer
-          if (_cameras.isNotEmpty && _isCameraSettingsExpanded)
-            Positioned(
-              right: 12,
-              top: MediaQuery.of(context).padding.top + 80,
-              child: Opacity(
-                opacity: _isPlaying ? 0.3 : 1.0,
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Camera Mode Selection
-                      PopupMenuButton<String>(
-                        initialValue: _cameraMode,
-                        tooltip: 'Camera Mode',
-                        color: const Color(0xFF2E2E2E),
-                        onSelected: _setCameraMode,
-                        itemBuilder: (context) {
-                          return [
-                            const PopupMenuItem(
-                              value: 'front',
-                              child: Text(
-                                'Front (Selfie)',
-                                style: TextStyle(color: Colors.white),
+              // 2. Top Action Bar & Voice Indicator
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 8,
+                left: 12,
+                right: 12,
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: Colors.black54,
+                      child: IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+
+                    if (_hasExternalMic) ...[
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: _externalMicName ?? 'External Mic',
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.mic_external_on,
+                                color: Colors.greenAccent,
+                                size: 20,
                               ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'back',
-                              child: Text(
-                                'Back',
-                                style: TextStyle(color: Colors.white),
+                              SizedBox(width: 4),
+                              Text(
+                                'EXT',
+                                style: TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'off',
-                              child: Text(
-                                'Off (Black)',
-                                style: TextStyle(color: Colors.white),
-                              ),
-                            ),
-                          ];
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: SpeechIndicator(
+                        isListening: _isVoiceActivated,
+                        recognizedTextListenable:
+                            _speechService.recognizedTextNotifier,
+                        soundLevelListenable: _speechService.soundLevelNotifier,
+                        onToggleListen: () {
+                          if (_isVoiceActivated) {
+                            _stopVoiceTracking();
+                            setState(() => _isVoiceActivated = false);
+                          } else {
+                            _startVoiceTracking();
+                            setState(() => _isVoiceActivated = true);
+                          }
                         },
-                        child: Padding(
-                          padding: const EdgeInsets.all(8.0),
+                      ),
+                    ),
+                    if (_cameras.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _isCameraSettingsExpanded =
+                                !_isCameraSettingsExpanded;
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                _cameraMode == 'off'
-                                    ? Icons.visibility_off
-                                    : Icons.flip_camera_ios,
-                                color: Colors.white54,
-                                size: 24,
+                                Icons.tune,
+                                color: _isCameraSettingsExpanded
+                                    ? Colors.amber
+                                    : Colors.white,
+                                size: 20,
                               ),
-                              const Icon(
-                                Icons.arrow_drop_down,
-                                color: Colors.white54,
+                              const SizedBox(width: 4),
+                              Icon(
+                                _isCameraSettingsExpanded
+                                    ? Icons.arrow_drop_up
+                                    : Icons.arrow_drop_down,
+                                color: _isCameraSettingsExpanded
+                                    ? Colors.amber
+                                    : Colors.white70,
                                 size: 16,
                               ),
                             ],
                           ),
                         ),
                       ),
-                      // Video Resolution Selection
-                      if (_cameraMode != 'off')
-                        PopupMenuButton<String>(
-                          initialValue: _settings.cameraResolution,
-                          tooltip: 'Video Resolution',
-                          color: const Color(0xFF2E2E2E),
-                          onSelected: _setCameraResolution,
-                          itemBuilder: (context) {
-                            return [
-                              const PopupMenuItem(
-                                value: 'low',
-                                child: Text(
-                                  'Low',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'medium',
-                                child: Text(
-                                  'Medium',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'high',
-                                child: Text(
-                                  'High (720p 16:9)',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'veryHigh',
-                                child: Text(
-                                  'FHD (1080p 16:9)',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'ultraHigh',
-                                child: Text(
-                                  '4K (2160p 16:9)',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'max',
-                                child: Text(
-                                  'Max (Sensor 4:3)',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                            ];
-                          },
-                          child: const Padding(
-                            padding: EdgeInsets.all(8.0),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.hd, color: Colors.white54, size: 24),
-                                Icon(
-                                  Icons.arrow_drop_down,
-                                  color: Colors.white54,
-                                  size: 16,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      if (_cameraController != null &&
-                          _cameraController!.value.isInitialized &&
-                          _showCameraPreview) ...[
-                        const Divider(color: Colors.white24),
-                        IconButton(
-                          icon: Icon(
-                            _isAeAfLocked ? Icons.lock : Icons.lock_open,
-                          ),
-                          color: _isAeAfLocked ? Colors.amber : Colors.white,
-                          tooltip: 'AE/AF Lock',
-                          onPressed: _toggleAeAfLock,
-                        ),
-                        if (_cameraMode == 'back')
-                          IconButton(
-                            icon: Icon(
-                              _isFlashOn ? Icons.flash_on : Icons.flash_off,
-                            ),
-                            color: _isFlashOn ? Colors.amber : Colors.white,
-                            tooltip: 'Flash',
-                            onPressed: _toggleFlash,
-                          ),
-                        if (_minExposureOffset < _maxExposureOffset)
-                          SizedBox(
-                            height: 100,
-                            child: RotatedBox(
-                              quarterTurns: 3,
-                              child: Slider(
-                                value: _exposureOffset,
-                                min: _minExposureOffset,
-                                max: _maxExposureOffset,
-                                onChanged: _setExposureOffset,
-                                activeColor: Colors.amber,
-                                inactiveColor: Colors.white24,
-                              ),
-                            ),
-                          ),
-                      ],
                     ],
-                  ),
+                  ],
                 ),
               ),
-            ),
 
-          // 3. Control Bar Layer (Bottom)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 30,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
+              // Camera Controls Layer
+              if (_cameras.isNotEmpty && _isCameraSettingsExpanded)
+                Positioned(
+                  right: 12,
+                  top: MediaQuery.of(context).padding.top + 80,
                   child: Opacity(
                     opacity: _isPlaying ? 0.3 : 1.0,
-                    child: ControlBar(
-                      isPlaying: _isPlaying,
-                      isVoiceActivated: _isVoiceActivated,
-                      isMirrored: _isMirrored,
-                      isRecording: _isRecording,
-                      isRecordingPaused: _isRecordingPaused,
-                      hasCamera: _cameraController != null,
-                      fontSize: _fontSize,
-                      scrollSpeed: _scrollSpeed,
-                      opacity: _opacity,
-                      onModeChanged: _setPrompterMode,
-                      onToggleRecording: _toggleRecording,
-                      onTogglePauseRecording: _togglePauseRecording,
-                      cameraMode: _cameraMode,
-                      onCameraModeChanged: _setCameraMode,
-                      onToggleMirror: () {
-                        setState(() => _isMirrored = !_isMirrored);
-                      },
-                      onFontSizeChanged: (v) {
-                        setState(() => _fontSize = v);
-                        _settings.fontSize = v;
-                        StorageService.saveSettings(_settings);
-                      },
-                      onSpeedChanged: (v) {
-                        setState(() => _scrollSpeed = v);
-                        _settings.scrollSpeed = v;
-                        StorageService.saveSettings(_settings);
-                      },
-                      onOpacityChanged: (v) {
-                        setState(() => _opacity = v);
-                        _settings.opacity = v;
-                        StorageService.saveSettings(_settings);
-                      },
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Camera Mode Selection
+                          PopupMenuButton<String>(
+                            initialValue: _cameraMode,
+                            tooltip: 'Camera Mode',
+                            color: const Color(0xFF2E2E2E),
+                            onSelected: _setCameraMode,
+                            itemBuilder: (context) {
+                              return [
+                                const PopupMenuItem(
+                                  value: 'front',
+                                  child: Text(
+                                    'Front (Selfie)',
+                                    style: TextStyle(color: Colors.white),
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'back',
+                                  child: Text(
+                                    'Back',
+                                    style: TextStyle(color: Colors.white),
+                                  ),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'off',
+                                  child: Text(
+                                    'Off (Black)',
+                                    style: TextStyle(color: Colors.white),
+                                  ),
+                                ),
+                              ];
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.all(8.0),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _cameraMode == 'off'
+                                        ? Icons.visibility_off
+                                        : Icons.flip_camera_ios,
+                                    color: Colors.white54,
+                                    size: 24,
+                                  ),
+                                  const Icon(
+                                    Icons.arrow_drop_down,
+                                    color: Colors.white54,
+                                    size: 16,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          // Video Resolution Selection
+                          if (_cameraMode != 'off')
+                            PopupMenuButton<String>(
+                              initialValue: _settings.cameraResolution,
+                              tooltip: 'Video Resolution',
+                              color: const Color(0xFF2E2E2E),
+                              onSelected: _setCameraResolution,
+                              itemBuilder: (context) {
+                                return [
+                                  const PopupMenuItem(
+                                    value: 'low',
+                                    child: Text(
+                                      'Low',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'medium',
+                                    child: Text(
+                                      'Medium',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'high',
+                                    child: Text(
+                                      'High (720p 16:9)',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'veryHigh',
+                                    child: Text(
+                                      'FHD (1080p 16:9)',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'ultraHigh',
+                                    child: Text(
+                                      '4K (2160p 16:9)',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'max',
+                                    child: Text(
+                                      'Max (Sensor 4:3)',
+                                      style: TextStyle(color: Colors.white),
+                                    ),
+                                  ),
+                                ];
+                              },
+                              child: const Padding(
+                                padding: EdgeInsets.all(8.0),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.hd,
+                                      color: Colors.white54,
+                                      size: 24,
+                                    ),
+                                    Icon(
+                                      Icons.arrow_drop_down,
+                                      color: Colors.white54,
+                                      size: 16,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (_cameraController != null &&
+                              _cameraController!.value.isInitialized &&
+                              _showCameraPreview) ...[
+                            const Divider(color: Colors.white24),
+                            IconButton(
+                              icon: Icon(
+                                _settings.showGridOverlay
+                                    ? Icons.grid_on
+                                    : Icons.grid_off,
+                              ),
+                              color: _settings.showGridOverlay
+                                  ? Colors.amberAccent
+                                  : Colors.white54,
+                              tooltip: 'Framing Grid Overlay',
+                              onPressed: () {
+                                setState(() {
+                                  _settings.showGridOverlay =
+                                      !_settings.showGridOverlay;
+                                  StorageService.saveSettings(_settings);
+                                });
+                              },
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.flip_camera_android),
+                              color: _settings.mirrorCameraPreview
+                                  ? Colors.amberAccent
+                                  : Colors.white54,
+                              tooltip: 'Mirror Camera Preview',
+                              onPressed: () {
+                                setState(() {
+                                  _settings.mirrorCameraPreview =
+                                      !_settings.mirrorCameraPreview;
+                                  StorageService.saveSettings(_settings);
+                                });
+                              },
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                _settings.allowTapToFocus
+                                    ? Icons.center_focus_strong
+                                    : Icons.center_focus_weak,
+                              ),
+                              color: _settings.allowTapToFocus
+                                  ? Colors.amberAccent
+                                  : Colors.white54,
+                              tooltip: 'Tap-to-Focus',
+                              onPressed: () {
+                                setState(() {
+                                  _settings.allowTapToFocus =
+                                      !_settings.allowTapToFocus;
+                                  StorageService.saveSettings(_settings);
+                                });
+                              },
+                            ),
+                            if (_minZoom < _maxZoom)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4.0,
+                                ),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    final nextZoom = _currentZoom >= 3.0
+                                        ? 1.0
+                                        : (_currentZoom >= 2.0 ? 3.0 : 2.0);
+                                    _setZoom(nextZoom);
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _currentZoom > 1.0
+                                          ? Colors.amber.withOpacity(0.25)
+                                          : Colors.white12,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: _currentZoom > 1.0
+                                            ? Colors.amberAccent
+                                            : Colors.white30,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '${_currentZoom.toStringAsFixed(1)}x',
+                                      style: TextStyle(
+                                        color: _currentZoom > 1.0
+                                            ? Colors.amberAccent
+                                            : Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            IconButton(
+                              icon: Icon(
+                                _isAeAfLocked ? Icons.lock : Icons.lock_open,
+                              ),
+                              color: _isAeAfLocked
+                                  ? Colors.amber
+                                  : Colors.white,
+                              tooltip: 'AE/AF Lock',
+                              onPressed: _toggleAeAfLock,
+                            ),
+                            if (_cameraMode == 'back')
+                              IconButton(
+                                icon: Icon(
+                                  _isFlashOn ? Icons.flash_on : Icons.flash_off,
+                                ),
+                                color: _isFlashOn ? Colors.amber : Colors.white,
+                                tooltip: 'Flash',
+                                onPressed: _toggleFlash,
+                              ),
+                            if (_minExposureOffset < _maxExposureOffset) ...[
+                              const SizedBox(height: 6),
+                              GestureDetector(
+                                onTap: () => _setExposureOffset(0.0),
+                                child: Tooltip(
+                                  message: 'Tap to reset exposure (0.0 EV)',
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _exposureOffset != 0.0
+                                          ? Colors.amber.withOpacity(0.25)
+                                          : Colors.white12,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: _exposureOffset != 0.0
+                                            ? Colors.amberAccent
+                                            : Colors.white30,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _exposureOffset > 0
+                                          ? '+${_exposureOffset.toStringAsFixed(1)}'
+                                          : _exposureOffset.toStringAsFixed(1),
+                                      style: TextStyle(
+                                        color: _exposureOffset != 0.0
+                                            ? Colors.amberAccent
+                                            : Colors.white70,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              SizedBox(
+                                height: 100,
+                                child: RotatedBox(
+                                  quarterTurns: 3,
+                                  child: Slider(
+                                    value: _exposureOffset,
+                                    min: _minExposureOffset,
+                                    max: _maxExposureOffset,
+                                    onChanged: _setExposureOffset,
+                                    activeColor: Colors.amber,
+                                    inactiveColor: Colors.white24,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+              // 3. Control Bar Layer (Bottom)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 30,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Opacity(
+                        opacity: _isPlaying ? 0.3 : 1.0,
+                        child: ControlBar(
+                          isPlaying: _isPlaying,
+                          isVoiceActivated: _isVoiceActivated,
+                          isMirrored: _isMirrored,
+                          isRecording: _isRecording,
+                          isRecordingPaused: _isRecordingPaused,
+                          hasCamera: _cameraController != null,
+                          fontSize: _fontSize,
+                          scrollSpeed: _scrollSpeed,
+                          opacity: _opacity,
+                          onModeChanged: _setPrompterMode,
+                          onToggleRecording: _toggleRecording,
+                          onTogglePauseRecording: _togglePauseRecording,
+                          cameraMode: _cameraMode,
+                          onCameraModeChanged: _setCameraMode,
+                          onToggleMirror: () {
+                            setState(() => _isMirrored = !_isMirrored);
+                          },
+                          onFontSizeChanged: (v) {
+                            setState(() => _fontSize = v);
+                            _settings.fontSize = v;
+                            StorageService.saveSettings(_settings);
+                          },
+                          onSpeedChanged: (v) {
+                            setState(() => _scrollSpeed = v);
+                            _settings.scrollSpeed = v;
+                            StorageService.saveSettings(_settings);
+                          },
+                          onOpacityChanged: (v) {
+                            setState(() => _opacity = v);
+                            _settings.opacity = v;
+                            StorageService.saveSettings(_settings);
+                          },
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

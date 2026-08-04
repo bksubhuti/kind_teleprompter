@@ -21,6 +21,8 @@ class PrompterSettings {
   bool cameraEnableAudio; // true / false
   String cameraLensDirection; // 'front', 'back'
   bool mirrorCameraPreview; // true / false
+  bool showGridOverlay; // true / false
+  bool allowTapToFocus; // true / false (default false)
 
   // Speech Settings
   String speechLanguage; // e.g. 'en-us', 'es-es', 'si-lk'
@@ -44,6 +46,8 @@ class PrompterSettings {
     this.cameraEnableAudio = true,
     this.cameraLensDirection = 'front',
     this.mirrorCameraPreview = false,
+    this.showGridOverlay = false,
+    this.allowTapToFocus = false,
     this.speechLanguage = 'en-us',
     this.useSystemSttOnAndroid = false,
     this.isBoldText = true,
@@ -68,6 +72,8 @@ class PrompterSettings {
       'cameraEnableAudio': cameraEnableAudio,
       'cameraLensDirection': cameraLensDirection,
       'mirrorCameraPreview': mirrorCameraPreview,
+      'showGridOverlay': showGridOverlay,
+      'allowTapToFocus': allowTapToFocus,
       'speechLanguage': speechLanguage,
       'useSystemSttOnAndroid': useSystemSttOnAndroid,
       'isBoldText': isBoldText,
@@ -93,6 +99,8 @@ class PrompterSettings {
       cameraEnableAudio: map['cameraEnableAudio'] as bool? ?? true,
       cameraLensDirection: map['cameraLensDirection'] as String? ?? 'front',
       mirrorCameraPreview: map['mirrorCameraPreview'] as bool? ?? false,
+      showGridOverlay: map['showGridOverlay'] as bool? ?? false,
+      allowTapToFocus: map['allowTapToFocus'] as bool? ?? false,
       speechLanguage: map['speechLanguage'] as String? ?? 'en-us',
       useSystemSttOnAndroid: map['useSystemSttOnAndroid'] as bool? ?? false,
       isBoldText: map['isBoldText'] as bool? ?? true,
@@ -122,6 +130,8 @@ class PrompterSettings {
     bool? cameraEnableAudio,
     String? cameraLensDirection,
     bool? mirrorCameraPreview,
+    bool? showGridOverlay,
+    bool? allowTapToFocus,
     String? speechLanguage,
     bool? useSystemSttOnAndroid,
     bool? isBoldText,
@@ -144,6 +154,8 @@ class PrompterSettings {
       cameraEnableAudio: cameraEnableAudio ?? this.cameraEnableAudio,
       cameraLensDirection: cameraLensDirection ?? this.cameraLensDirection,
       mirrorCameraPreview: mirrorCameraPreview ?? this.mirrorCameraPreview,
+      showGridOverlay: showGridOverlay ?? this.showGridOverlay,
+      allowTapToFocus: allowTapToFocus ?? this.allowTapToFocus,
       speechLanguage: speechLanguage ?? this.speechLanguage,
       useSystemSttOnAndroid:
           useSystemSttOnAndroid ?? this.useSystemSttOnAndroid,

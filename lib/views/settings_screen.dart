@@ -157,11 +157,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     underline: const SizedBox(),
                     items: const [
                       DropdownMenuItem(value: 'low', child: Text('Low (360p)')),
-                      DropdownMenuItem(value: 'medium', child: Text('Medium (480p)')),
-                      DropdownMenuItem(value: 'high', child: Text('High (720p 16:9)')),
-                      DropdownMenuItem(value: 'veryHigh', child: Text('FHD (1080p 16:9)')),
-                      DropdownMenuItem(value: 'ultraHigh', child: Text('4K (2160p 16:9)')),
-                      DropdownMenuItem(value: 'max', child: Text('Max (Full Sensor 4:3)')),
+                      DropdownMenuItem(
+                        value: 'medium',
+                        child: Text('Medium (480p)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'high',
+                        child: Text('High (720p 16:9)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'veryHigh',
+                        child: Text('FHD (1080p 16:9)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'ultraHigh',
+                        child: Text('4K (2160p 16:9)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'max',
+                        child: Text('Max (Full Sensor 4:3)'),
+                      ),
                     ],
                     onChanged: (String? newValue) {
                       if (newValue != null) {
@@ -187,6 +202,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: (bool val) {
                     _updateSettings(() {
                       _settings.mirrorCameraPreview = val;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                SwitchListTile(
+                  title: const Text(
+                    'Framing Grid Overlay',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: const Text(
+                    'Rule-of-Thirds grid lines & eye level guide',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  value: _settings.showGridOverlay,
+                  activeColor: Colors.amberAccent,
+                  onChanged: (bool val) {
+                    _updateSettings(() {
+                      _settings.showGridOverlay = val;
+                    });
+                  },
+                ),
+                const Divider(color: Colors.white12, height: 1),
+                SwitchListTile(
+                  title: const Text(
+                    'Allow Tap-to-Focus',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: const Text(
+                    'Tap screen preview to target focus & exposure',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  value: _settings.allowTapToFocus,
+                  activeColor: Colors.amberAccent,
+                  onChanged: (bool val) {
+                    _updateSettings(() {
+                      _settings.allowTapToFocus = val;
                     });
                   },
                 ),
