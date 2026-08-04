@@ -172,6 +172,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
                   ),
                 ),
+                const Divider(color: Colors.white12, height: 1),
+                SwitchListTile(
+                  title: const Text(
+                    'Mirror Camera Preview',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  subtitle: const Text(
+                    'Flip the camera preview horizontally',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                  value: _settings.mirrorCameraPreview,
+                  activeColor: Colors.amberAccent,
+                  onChanged: (bool val) {
+                    _updateSettings(() {
+                      _settings.mirrorCameraPreview = val;
+                    });
+                  },
+                ),
               ],
             ),
           ),

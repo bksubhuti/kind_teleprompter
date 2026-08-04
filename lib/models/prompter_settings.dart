@@ -20,6 +20,7 @@ class PrompterSettings {
   String cameraResolution; // 'low', 'medium', 'high', 'max'
   bool cameraEnableAudio; // true / false
   String cameraLensDirection; // 'front', 'back'
+  bool mirrorCameraPreview; // true / false
 
   // Speech Settings
   String speechLanguage; // e.g. 'en-us', 'es-es', 'si-lk'
@@ -42,6 +43,7 @@ class PrompterSettings {
     this.cameraResolution = 'high',
     this.cameraEnableAudio = true,
     this.cameraLensDirection = 'front',
+    this.mirrorCameraPreview = false,
     this.speechLanguage = 'en-us',
     this.useSystemSttOnAndroid = false,
     this.isBoldText = true,
@@ -65,6 +67,7 @@ class PrompterSettings {
       'cameraResolution': cameraResolution,
       'cameraEnableAudio': cameraEnableAudio,
       'cameraLensDirection': cameraLensDirection,
+      'mirrorCameraPreview': mirrorCameraPreview,
       'speechLanguage': speechLanguage,
       'useSystemSttOnAndroid': useSystemSttOnAndroid,
       'isBoldText': isBoldText,
@@ -89,6 +92,7 @@ class PrompterSettings {
       cameraResolution: map['cameraResolution'] as String? ?? 'high',
       cameraEnableAudio: map['cameraEnableAudio'] as bool? ?? true,
       cameraLensDirection: map['cameraLensDirection'] as String? ?? 'front',
+      mirrorCameraPreview: map['mirrorCameraPreview'] as bool? ?? false,
       speechLanguage: map['speechLanguage'] as String? ?? 'en-us',
       useSystemSttOnAndroid: map['useSystemSttOnAndroid'] as bool? ?? false,
       isBoldText: map['isBoldText'] as bool? ?? true,
@@ -117,6 +121,7 @@ class PrompterSettings {
     String? cameraResolution,
     bool? cameraEnableAudio,
     String? cameraLensDirection,
+    bool? mirrorCameraPreview,
     String? speechLanguage,
     bool? useSystemSttOnAndroid,
     bool? isBoldText,
@@ -138,6 +143,7 @@ class PrompterSettings {
       cameraResolution: cameraResolution ?? this.cameraResolution,
       cameraEnableAudio: cameraEnableAudio ?? this.cameraEnableAudio,
       cameraLensDirection: cameraLensDirection ?? this.cameraLensDirection,
+      mirrorCameraPreview: mirrorCameraPreview ?? this.mirrorCameraPreview,
       speechLanguage: speechLanguage ?? this.speechLanguage,
       useSystemSttOnAndroid:
           useSystemSttOnAndroid ?? this.useSystemSttOnAndroid,

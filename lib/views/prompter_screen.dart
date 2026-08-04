@@ -927,7 +927,12 @@ class _PrompterScreenState extends State<PrompterScreen>
                         ? (_cameraController!.value.previewSize?.width ?? 1920)
                         : (_cameraController!.value.previewSize?.height ??
                               1080),
-                    child: CameraPreview(_cameraController!),
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.identity()
+                        ..scale(_settings.mirrorCameraPreview ? -1.0 : 1.0, 1.0, 1.0),
+                      child: CameraPreview(_cameraController!),
+                    ),
                   ),
                 ),
               ),
