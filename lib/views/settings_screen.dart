@@ -206,22 +206,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 const Divider(color: Colors.white12, height: 1),
-                SwitchListTile(
+                ListTile(
                   title: const Text(
-                    'Framing Grid Overlay',
+                    'Framing & Social Overlay',
                     style: TextStyle(color: Colors.white),
                   ),
-                  subtitle: const Text(
-                    'Rule-of-Thirds grid lines & eye level guide',
-                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  subtitle: Text(
+                    _settings.gridOverlayMode == 'grid'
+                        ? 'Rule-of-Thirds grid lines & eye level guide'
+                        : (_settings.gridOverlayMode == 'safeZone'
+                              ? '${_settings.safeAreaPercentage.round()}% top/bottom shaded overlay for FB/Reels'
+                              : (_settings.gridOverlayMode == 'gridAndSafeZone'
+                                    ? 'Grid + ${_settings.safeAreaPercentage.round()}% top/bottom shaded overlay'
+                                    : 'Disabled')),
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
                   ),
-                  value: _settings.showGridOverlay,
-                  activeColor: Colors.amberAccent,
-                  onChanged: (bool val) {
-                    _updateSettings(() {
-                      _settings.showGridOverlay = val;
-                    });
-                  },
+                  trailing: DropdownButton<String>(
+                    value: _settings.gridOverlayMode,
+                    dropdownColor: const Color(0xFF2E2E2E),
+                    style: const TextStyle(
+                      color: Colors.amberAccent,
+                      fontSize: 13,
+                    ),
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      const DropdownMenuItem(
+                        value: 'off',
+                        child: Text(
+                          'Off',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      const DropdownMenuItem(
+                        value: 'grid',
+                        child: Text(
+                          'Rule of Thirds',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'safeZone',
+                        child: Text(
+                          '${_settings.safeAreaPercentage.round()}% Blind Spots (FB)',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'gridAndSafeZone',
+                        child: Text(
+                          'Grid + ${_settings.safeAreaPercentage.round()}% Blind Spots',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ],
+                    onChanged: (String? val) {
+                      if (val != null) {
+                        _updateSettings(() {
+                          _settings.gridOverlayMode = val;
+                        });
+                      }
+                    },
+                  ),
                 ),
                 const Divider(color: Colors.white12, height: 1),
                 SwitchListTile(
@@ -315,14 +360,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: SizedBox(
                     width: 140,
                     child: Slider(
-                      value: _settings.scrollAlignment.toDouble(),
-                      min: 10,
+                      value: _settings.scrollAlignment.toDouble().clamp(
+                        20.0,
+                        40.0,
+                      ),
+                      min: 20,
                       max: 40,
-                      divisions: 3, // 10, 20, 30, 40
+                      divisions: 4, // 20, 25, 30, 35, 40
                       activeColor: Colors.amberAccent,
                       onChanged: (val) {
                         _updateSettings(() {
-                          _settings.scrollAlignment = val.toInt();
+                          _settings.scrollAlignment = val.round();
                         });
                       },
                     ),

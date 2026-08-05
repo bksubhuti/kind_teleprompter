@@ -6,9 +6,8 @@ allprojects {
     configurations.all {
         resolutionStrategy {
             force("com.alphacephei:vosk-android:0.3.75")
-            // The JNA dependency is also updated in 0.3.75 as per the release notes, 
-            // but forcing vosk-android should be enough if the new AAR pulls it in,
-            // or we might need to force JNA as well if they explicitly depend on it.
+            force("net.java.dev.jna:jna:5.17.0@aar")
+            force("net.java.dev.jna:jna:5.17.0")
         }
     }
 }

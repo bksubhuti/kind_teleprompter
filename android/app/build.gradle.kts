@@ -79,6 +79,6 @@ flutter {
 }
 
 dependencies {
-    // Force JNA 5.15.0 to fix 16KB page size crash with libjnidispatch.so on Android 15
-    implementation("net.java.dev.jna:jna:5.15.0@aar")
+    // Force JNA 5.17.0 (compiled with 16KB page alignment for Android 15 / NDK r28)
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
 }

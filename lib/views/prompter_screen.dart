@@ -36,10 +36,10 @@ class _PrompterScreenState extends State<PrompterScreen>
   bool _isPlaying = false;
   bool _isVoiceActivated = true;
   bool _isMirrored = false;
-  double _fontSize = 24.0;
+  double _fontSize = 28.0;
   double _scrollSpeed = 30.0;
   double _opacity = 0.9;
-  double _scrollAlignment = 0.3; // Defaults to 30% from the top
+  double _scrollAlignment = 0.25; // Defaults to 25% from the top
   double? _lastScreenHeight; // To detect PiP transitions
 
   Timer? _scrollTimer;
@@ -70,6 +70,23 @@ class _PrompterScreenState extends State<PrompterScreen>
   static const int _commandCooldownMs = 500; // 0.5 s is enough
   bool _isFlashOn = false;
   bool _isCameraSettingsExpanded = false;
+  bool _isGridPopoutExpanded = false;
+  bool _isZoomPopoutExpanded = false;
+
+  IconData _getGridIconForMode(String mode) {
+    switch (mode) {
+      case 'grid':
+        return Icons.grid_on;
+      case 'safeZone':
+        return Icons.crop_16_9;
+      case 'gridAndSafeZone':
+        return Icons.space_dashboard;
+      case 'off':
+      default:
+        return Icons.grid_off;
+    }
+  }
+
   double _exposureOffset = 0.0;
   double _minExposureOffset = 0.0;
   double _maxExposureOffset = 0.0;
@@ -233,7 +250,7 @@ class _PrompterScreenState extends State<PrompterScreen>
 
         _minZoom = await _cameraController!.getMinZoomLevel();
         final rawMaxZoom = await _cameraController!.getMaxZoomLevel();
-        _maxZoom = rawMaxZoom.clamp(_minZoom, 8.0);
+        _maxZoom = rawMaxZoom.clamp(_minZoom, 4.0);
         _currentZoom = 1.0;
         _baseZoom = 1.0;
       } catch (e) {
@@ -279,6 +296,62 @@ class _PrompterScreenState extends State<PrompterScreen>
       });
     } catch (e) {
       debugPrint('Error setting zoom: $e');
+    }
+  }
+
+  List<Widget> _buildZoomPresetButtons() {
+    final presets = <double>[1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+    final validPresets = presets
+        .where((z) => z >= _minZoom && z <= _maxZoom)
+        .toList();
+    if (validPresets.isEmpty) {
+      validPresets.add(_minZoom);
+    }
+
+    return validPresets.map((zoom) {
+      final isSelected = (_currentZoom - zoom).abs() < 0.05;
+      final label = zoom == zoom.roundToDouble()
+          ? '${zoom.toInt()}x'
+          : '${zoom.toString()}x';
+
+      return GestureDetector(
+        onTap: () => _setZoom(zoom),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Colors.amberAccent
+                : Colors.white.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: isSelected ? Colors.black : Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      );
+    }).toList();
+  }
+
+  void _closePopouts({bool closeMainSettings = false}) {
+    if (_settings.allowTapToFocus)
+      return; // Except if Focus Mode (Tap-to-Focus) is ON
+
+    if (_isCameraSettingsExpanded ||
+        _isGridPopoutExpanded ||
+        _isZoomPopoutExpanded) {
+      setState(() {
+        if (closeMainSettings) {
+          _isCameraSettingsExpanded = false;
+        }
+        _isGridPopoutExpanded = false;
+        _isZoomPopoutExpanded = false;
+      });
     }
   }
 
@@ -1040,11 +1113,16 @@ class _PrompterScreenState extends State<PrompterScreen>
               else
                 Positioned.fill(child: Container(color: Colors.black)),
 
-              // 1. Framing Grid Overlay
-              if (_showCameraPreview && _settings.showGridOverlay)
+              // 1. Framing Grid & Blind Spots Overlay
+              if (_showCameraPreview && _settings.gridOverlayMode != 'off')
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: CustomPaint(painter: RuleOfThirdsPainter()),
+                    child: CustomPaint(
+                      painter: RuleOfThirdsPainter(
+                        mode: _settings.gridOverlayMode,
+                        safeAreaPercentage: _settings.safeAreaPercentage,
+                      ),
+                    ),
                   ),
                 ),
 
@@ -1052,9 +1130,15 @@ class _PrompterScreenState extends State<PrompterScreen>
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
-                  onScaleStart: _onScaleStart,
+                  onScaleStart: (details) {
+                    _closePopouts(closeMainSettings: true);
+                    _onScaleStart(details);
+                  },
                   onScaleUpdate: _onScaleUpdate,
-                  onTapUp: (details) => _onCameraTap(details, constraints),
+                  onTapUp: (details) {
+                    _closePopouts(closeMainSettings: true);
+                    _onCameraTap(details, constraints);
+                  },
                   child: Container(
                     color: Colors.black.withOpacity(1.0 - _opacity),
                     child: Transform(
@@ -1066,6 +1150,75 @@ class _PrompterScreenState extends State<PrompterScreen>
                   ),
                 ),
               ),
+
+              // 2b. Draggable Safe Zone Handle (Visible only when Camera Settings menu is open)
+              if (_showCameraPreview &&
+                  _isCameraSettingsExpanded &&
+                  (_settings.gridOverlayMode == 'safeZone' ||
+                      _settings.gridOverlayMode == 'gridAndSafeZone'))
+                Positioned(
+                  top:
+                      (constraints.maxHeight *
+                                  (_settings.safeAreaPercentage / 100.0) -
+                              18)
+                          .clamp(10.0, constraints.maxHeight - 50.0),
+                  left: (constraints.maxWidth - 140) / 2,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragStart: (_) => _closePopouts(),
+                    onVerticalDragUpdate: (details) {
+                      final box = context.findRenderObject() as RenderBox;
+                      final localOffset = box.globalToLocal(
+                        details.globalPosition,
+                      );
+                      final newPct =
+                          (localOffset.dy / constraints.maxHeight * 100.0)
+                              .clamp(10.0, 40.0);
+                      setState(() {
+                        _settings.safeAreaPercentage =
+                            (newPct * 10).roundToDouble() / 10;
+                      });
+                    },
+                    onVerticalDragEnd: (_) {
+                      StorageService.saveSettings(_settings);
+                    },
+                    child: Container(
+                      width: 140,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.90),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: Colors.amberAccent,
+                          width: 1.8,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black87, blurRadius: 8),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.drag_handle,
+                            color: Colors.amberAccent,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_settings.safeAreaPercentage.round()}% SAFE',
+                            style: const TextStyle(
+                              color: Colors.amberAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
 
               // 3. Tap-to-Focus Target Ring Overlay
               if (_focusTargetPosition != null)
@@ -1395,23 +1548,185 @@ class _PrompterScreenState extends State<PrompterScreen>
                               _cameraController!.value.isInitialized &&
                               _showCameraPreview) ...[
                             const Divider(color: Colors.white24),
-                            IconButton(
-                              icon: Icon(
-                                _settings.showGridOverlay
-                                    ? Icons.grid_on
-                                    : Icons.grid_off,
-                              ),
-                              color: _settings.showGridOverlay
-                                  ? Colors.amberAccent
-                                  : Colors.white54,
-                              tooltip: 'Framing Grid Overlay',
-                              onPressed: () {
-                                setState(() {
-                                  _settings.showGridOverlay =
-                                      !_settings.showGridOverlay;
-                                  StorageService.saveSettings(_settings);
-                                });
-                              },
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_isGridPopoutExpanded) ...[
+                                  Container(
+                                    margin: const EdgeInsets.only(right: 6),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF2E2E2E),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: Colors.amberAccent.withOpacity(
+                                          0.6,
+                                        ),
+                                        width: 1.2,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Colors.black54,
+                                          blurRadius: 6,
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Tooltip(
+                                          message: 'Overlay Off',
+                                          child: IconButton(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            icon: const Icon(
+                                              Icons.grid_off,
+                                              size: 20,
+                                            ),
+                                            color:
+                                                _settings.gridOverlayMode ==
+                                                    'off'
+                                                ? Colors.amberAccent
+                                                : Colors.white54,
+                                            onPressed: () {
+                                              setState(() {
+                                                _settings.gridOverlayMode =
+                                                    'off';
+                                                StorageService.saveSettings(
+                                                  _settings,
+                                                );
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                        Tooltip(
+                                          message: 'Rule-of-Thirds Grid',
+                                          child: IconButton(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            icon: const Icon(
+                                              Icons.grid_on,
+                                              size: 20,
+                                            ),
+                                            color:
+                                                _settings.gridOverlayMode ==
+                                                    'grid'
+                                                ? Colors.amberAccent
+                                                : Colors.white54,
+                                            onPressed: () {
+                                              setState(() {
+                                                _settings.gridOverlayMode =
+                                                    'grid';
+                                                StorageService.saveSettings(
+                                                  _settings,
+                                                );
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                        Tooltip(
+                                          message:
+                                              '30% Top & Bottom Blind Spots (FB / Social)',
+                                          child: IconButton(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            icon: const Icon(
+                                              Icons.crop_16_9,
+                                              size: 20,
+                                            ),
+                                            color:
+                                                _settings.gridOverlayMode ==
+                                                    'safeZone'
+                                                ? Colors.amberAccent
+                                                : Colors.white54,
+                                            onPressed: () {
+                                              setState(() {
+                                                _settings.gridOverlayMode =
+                                                    'safeZone';
+                                                StorageService.saveSettings(
+                                                  _settings,
+                                                );
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                        Tooltip(
+                                          message: 'Grid + 30% Blind Spots',
+                                          child: IconButton(
+                                            constraints: const BoxConstraints(
+                                              minWidth: 36,
+                                              minHeight: 36,
+                                            ),
+                                            padding: EdgeInsets.zero,
+                                            icon: const Icon(
+                                              Icons.space_dashboard,
+                                              size: 20,
+                                            ),
+                                            color:
+                                                _settings.gridOverlayMode ==
+                                                    'gridAndSafeZone'
+                                                ? Colors.amberAccent
+                                                : Colors.white54,
+                                            onPressed: () {
+                                              setState(() {
+                                                _settings.gridOverlayMode =
+                                                    'gridAndSafeZone';
+                                                StorageService.saveSettings(
+                                                  _settings,
+                                                );
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                                IconButton(
+                                  icon: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        _isGridPopoutExpanded
+                                            ? Icons.chevron_right
+                                            : Icons.chevron_left,
+                                        size: 14,
+                                        color: Colors.amberAccent,
+                                      ),
+                                      const SizedBox(width: 2),
+                                      Icon(
+                                        _getGridIconForMode(
+                                          _settings.gridOverlayMode,
+                                        ),
+                                        size: 22,
+                                      ),
+                                    ],
+                                  ),
+                                  color: _settings.gridOverlayMode != 'off'
+                                      ? Colors.amberAccent
+                                      : Colors.white54,
+                                  tooltip:
+                                      'Framing & Blind Spots Overlay Modes',
+                                  onPressed: () {
+                                    setState(() {
+                                      _isGridPopoutExpanded =
+                                          !_isGridPopoutExpanded;
+                                    });
+                                  },
+                                ),
+                              ],
                             ),
                             IconButton(
                               icon: const Icon(Icons.flip_camera_android),
@@ -1450,41 +1765,173 @@ class _PrompterScreenState extends State<PrompterScreen>
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 4.0,
                                 ),
-                                child: GestureDetector(
-                                  onTap: () {
-                                    final nextZoom = _currentZoom >= 3.0
-                                        ? 1.0
-                                        : (_currentZoom >= 2.0 ? 3.0 : 2.0);
-                                    _setZoom(nextZoom);
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: _currentZoom > 1.0
-                                          ? Colors.amber.withOpacity(0.25)
-                                          : Colors.white12,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: _currentZoom > 1.0
-                                            ? Colors.amberAccent
-                                            : Colors.white30,
-                                        width: 1,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_isZoomPopoutExpanded) ...[
+                                      Container(
+                                        margin: const EdgeInsets.only(right: 6),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF2E2E2E),
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.amberAccent
+                                                .withOpacity(0.6),
+                                            width: 1.2,
+                                          ),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Colors.black54,
+                                              blurRadius: 6,
+                                            ),
+                                          ],
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            GestureDetector(
+                                              onTap: () => _setZoom(1.0),
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 3,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: _currentZoom == 1.0
+                                                      ? Colors.amberAccent
+                                                      : Colors.white12,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  '1x',
+                                                  style: TextStyle(
+                                                    color: _currentZoom == 1.0
+                                                        ? Colors.black
+                                                        : Colors.white,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(
+                                              width: 130,
+                                              height: 28,
+                                              child: SliderTheme(
+                                                data: SliderThemeData(
+                                                  trackHeight: 3,
+                                                  thumbShape:
+                                                      const RoundSliderThumbShape(
+                                                        enabledThumbRadius: 6,
+                                                      ),
+                                                  overlayShape:
+                                                      const RoundSliderOverlayShape(
+                                                        overlayRadius: 12,
+                                                      ),
+                                                  activeTrackColor:
+                                                      Colors.amberAccent,
+                                                  inactiveTrackColor:
+                                                      Colors.white24,
+                                                  thumbColor:
+                                                      Colors.amberAccent,
+                                                ),
+                                                child: Slider(
+                                                  value: _currentZoom.clamp(
+                                                    _minZoom,
+                                                    _maxZoom,
+                                                  ),
+                                                  min: _minZoom,
+                                                  max: _maxZoom,
+                                                  onChanged: (val) {
+                                                    _setZoom(
+                                                      (val * 10)
+                                                              .roundToDouble() /
+                                                          10,
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    GestureDetector(
+                                      onTap: () {
+                                        setState(() {
+                                          _isZoomPopoutExpanded =
+                                              !_isZoomPopoutExpanded;
+                                        });
+                                      },
+                                      child: Tooltip(
+                                        message:
+                                            'Camera Zoom Controls (Popout)',
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                _currentZoom > 1.0 ||
+                                                    _isZoomPopoutExpanded
+                                                ? Colors.amber.withOpacity(0.25)
+                                                : Colors.white12,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            border: Border.all(
+                                              color:
+                                                  _currentZoom > 1.0 ||
+                                                      _isZoomPopoutExpanded
+                                                  ? Colors.amberAccent
+                                                  : Colors.white30,
+                                              width: 1,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                _isZoomPopoutExpanded
+                                                    ? Icons.chevron_right
+                                                    : Icons.chevron_left,
+                                                size: 14,
+                                                color: Colors.amberAccent,
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Icon(
+                                                Icons.zoom_in,
+                                                size: 16,
+                                                color: _currentZoom > 1.0
+                                                    ? Colors.amberAccent
+                                                    : Colors.white70,
+                                              ),
+                                              const SizedBox(width: 2),
+                                              Text(
+                                                '${_currentZoom.toStringAsFixed(1)}x',
+                                                style: TextStyle(
+                                                  color: _currentZoom > 1.0
+                                                      ? Colors.amberAccent
+                                                      : Colors.white,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                    child: Text(
-                                      '${_currentZoom.toStringAsFixed(1)}x',
-                                      style: TextStyle(
-                                        color: _currentZoom > 1.0
-                                            ? Colors.amberAccent
-                                            : Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
+                                  ],
                                 ),
                               ),
                             IconButton(
