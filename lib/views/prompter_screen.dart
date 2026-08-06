@@ -5,6 +5,7 @@ import 'package:camera/camera.dart';
 import 'package:gallery_saver_plus/gallery_saver.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:simple_pip_mode/pip_widget.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/script.dart';
 import '../models/script_word.dart';
 import '../models/prompter_settings.dart';
@@ -106,6 +107,7 @@ class _PrompterScreenState extends State<PrompterScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WakelockPlus.enable();
     _loadSettingsAndInit();
     _initExternalMicDetection();
   }
@@ -878,6 +880,7 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   @override
   void dispose() {
+    WakelockPlus.disable();
     WidgetsBinding.instance.removeObserver(this);
     _scrollTimer?.cancel();
     _speechService.stopListening();

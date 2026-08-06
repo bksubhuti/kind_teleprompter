@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/script.dart';
+import '../services/document_parser_service.dart';
 import '../services/storage_service.dart';
 import 'script_editor_screen.dart';
 import 'prompter_screen.dart';
@@ -51,13 +53,27 @@ class _HomeScreenState extends State<HomeScreen> {
   void _handleSharedText(List<SharedMediaFile> value) {
     if (value.isNotEmpty) {
       final sharedMedia = value.first;
-      if (sharedMedia.type == SharedMediaType.text) {
-        final text = sharedMedia.path;
+      String text = '';
+      String title = 'Shared Script';
+
+      if (sharedMedia.type == SharedMediaType.file ||
+          sharedMedia.path.endsWith('.docx') ||
+          sharedMedia.path.endsWith('.txt') ||
+          sharedMedia.path.endsWith('.md')) {
+        final file = File(sharedMedia.path);
+        text = DocumentParserService.parseFile(file);
+        final baseName = p.basenameWithoutExtension(sharedMedia.path);
+        if (baseName.isNotEmpty) title = baseName;
+      } else {
+        text = sharedMedia.path;
+      }
+
+      if (text.trim().isNotEmpty) {
         final now = DateTime.now();
         final newScript = Script(
           id: now.millisecondsSinceEpoch.toString(),
-          title: 'Shared Script',
-          content: text,
+          title: title,
+          content: text.trim(),
           createdAt: now,
           updatedAt: now,
         );

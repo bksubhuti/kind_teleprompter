@@ -48,6 +48,7 @@ dependencies:
   flutter_colorpicker: ^1.1.0
   receive_sharing_intent: ^1.9.0
   package_info_plus: ^10.2.1
+  wakelock_plus: ^1.7.0
 dependency_overrides:
   http: ^1.4.0
   permission_handler: ^11.4.0
