@@ -1,3 +1,18 @@
+// One set of Android build tools for the app and every package. Without this,
+// each package downloads the versions it was written with. Keep these the same
+// as the versions in settings.gradle.kts.
+val androidGradlePluginVersion = "8.11.1"
+val kotlinPluginVersion = "2.2.20"
+
+subprojects {
+    buildscript.configurations.configureEach {
+        resolutionStrategy.force(
+            "com.android.tools.build:gradle:$androidGradlePluginVersion",
+            "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinPluginVersion",
+        )
+    }
+}
+
 allprojects {
     repositories {
         google()
