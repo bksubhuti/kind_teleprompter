@@ -2,15 +2,18 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
-import 'package:gallery_saver_plus/gallery_saver.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:simple_pip_mode/pip_widget.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../models/script.dart';
 import '../models/script_word.dart';
 import '../models/prompter_settings.dart';
+import '../services/recording_store.dart';
 import '../services/storage_service.dart';
+import '../services/script_tracker.dart';
 import '../services/speech_service.dart';
+import '../services/speech_vocabulary.dart';
+import '../services/voice_command_detector.dart';
 import '../services/external_mic_service.dart';
 import '../widgets/control_bar.dart';
 import '../widgets/speech_indicator.dart';
@@ -48,6 +51,7 @@ class _PrompterScreenState extends State<PrompterScreen>
   // Word-level tracking (VoicePrompter approach)
   List<ScriptWord> _scriptWords = [];
   List<String> _paragraphs = []; // For display grouping
+  ScriptTracker _tracker = ScriptTracker(const []);
   int _currentWordIndex = 0;
 
   // Camera tracking
@@ -61,14 +65,13 @@ class _PrompterScreenState extends State<PrompterScreen>
   bool _showCameraPreview = true;
   String _cameraMode = 'front';
   bool _isAeAfLocked = false;
-  String _ignoredTranscriptPrefix = '';
 
-  // Voice command tracking (sliding pointer)
-  DateTime? _lastCommandTime;
-  static const int _maxRecentWords = 20;
-  // Voice command tracking – simple + reliable
-  String _lastExecutedCommand = ''; // the exact phrase we last fired
-  static const int _commandCooldownMs = 500; // 0.5 s is enough
+  final VoiceCommandDetector _commands = VoiceCommandDetector();
+  final RecordingStore _recordings = RecordingStore();
+  bool _isRecorderBusy = false; // The camera is still starting or stopping.
+  bool _isReviewing = false; // The save/delete question is open.
+  bool _isInBackground = false;
+  Future<void>? _backgroundStop;
   bool _isFlashOn = false;
   bool _isCameraSettingsExpanded = false;
   bool _isGridPopoutExpanded = false;
@@ -126,6 +129,7 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   void _parseScript() {
     _scriptWords = ScriptWord.parseScript(widget.script.content);
+    _tracker = ScriptTracker(_scriptWords);
 
     // Build paragraph list for display
     final rawLines = widget.script.content.split('\n');
@@ -160,6 +164,8 @@ class _PrompterScreenState extends State<PrompterScreen>
     if (_isVoiceActivated) {
       _startVoiceTracking();
     }
+    // Covers leaving the app while this screen was still loading.
+    if (!_isInBackground) await _returnToApp();
   }
 
   Future<void> _initCamera() async {
@@ -435,21 +441,76 @@ class _PrompterScreenState extends State<PrompterScreen>
     }
   }
 
+  void _showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
   Future<void> _toggleRecording() async {
+    if (_isRecording) {
+      if (await _finishRecording()) await _reviewUnsaved();
+    } else {
+      await _startRecording();
+    }
+  }
+
+  Future<void> _startRecording() async {
     final controller = _cameraController;
+    if (_isRecorderBusy || _isRecording || _isReviewing) return;
     if (controller == null || !controller.value.isInitialized) return;
 
-    if (_isRecording) {
-      // Stop recording
-      setState(() {
-        _isRecording = false;
-        _isRecordingPaused = false;
-      });
-      try {
-        final XFile file = await controller.stopVideoRecording();
+    _isRecorderBusy = true;
+    try {
+      await controller.startVideoRecording().timeout(
+        const Duration(seconds: 10),
+      );
+      _isRecording = true;
+      _isRecordingPaused = false;
+    } catch (e) {
+      debugPrint('Error starting recording: $e');
+      _showMessage('Failed to start recording: $e');
+    } finally {
+      _isRecorderBusy = false;
+      if (mounted) setState(() {});
+    }
 
+    // The app was left, or the screen closed, while the camera was starting.
+    if (_isRecording && (_isInBackground || !mounted)) _stopForBackground();
+  }
+
+  /// Stops the camera and keeps the video. Returns false if there is none.
+  Future<bool> _finishRecording() async {
+    final controller = _cameraController;
+    if (_isRecorderBusy || !_isRecording || controller == null) return false;
+
+    _isRecorderBusy = true;
+    try {
+      final XFile file = await controller.stopVideoRecording().timeout(
+        const Duration(seconds: 30),
+      );
+      await _recordings.keep(file.path);
+      return true;
+    } catch (e) {
+      debugPrint('Error stopping recording: $e');
+      _showMessage('The recording could not be finished: $e');
+      return false;
+    } finally {
+      _isRecorderBusy = false;
+      _isRecording = false;
+      _isRecordingPaused = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Asks what to do with each recording that is not yet saved or deleted.
+  Future<void> _reviewUnsaved() async {
+    if (_isReviewing || !mounted) return;
+    _isReviewing = true;
+    try {
+      for (final file in await _recordings.unsaved()) {
         if (!mounted) return;
-
         final bool? shouldSave = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
@@ -475,107 +536,113 @@ class _PrompterScreenState extends State<PrompterScreen>
         );
 
         if (shouldSave == true) {
-          // Save to gallery with a specific album name
-          bool? success = await GallerySaver.saveVideo(
-            file.path,
-            albumName: 'PrompterApp',
-          );
-
-          // Backup: Save directly to the public Downloads folder so it's super easy to find
-          String? backupPath;
-          try {
-            final downloadDir = Directory('/storage/emulated/0/Download');
-            if (downloadDir.existsSync()) {
-              final fileName =
-                  'Prompter_Video_${DateTime.now().millisecondsSinceEpoch}.mp4';
-              final newFile = File('${downloadDir.path}/$fileName');
-              await File(file.path).copy(newFile.path);
-              backupPath = newFile.path;
-            }
-          } catch (e) {
-            debugPrint('Backup save failed: $e');
-          }
-
-          if (mounted) {
-            final String pathText = backupPath != null ? '\n$backupPath' : '';
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        success == true
-                            ? 'Saved to Gallery!$pathText'
-                            : (backupPath != null
-                                  ? 'Saved to Downloads folder!$pathText'
-                                  : 'Failed to save video.'),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.share),
-                      color: Colors.blueAccent,
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                        Share.shareXFiles([
-                          XFile(file.path),
-                        ], text: 'My Kind Teleprompter Video');
-                      },
-                    ),
-                  ],
-                ),
-                duration: const Duration(seconds: 8),
-              ),
-            );
-          }
-        } else {
-          // Delete
-          try {
-            await File(file.path).delete();
-          } catch (e) {
-            debugPrint('Error deleting discarded file: $e');
-          }
-        }
-      } catch (e) {
-        debugPrint('Error stopping recording: $e');
-      }
-    } else {
-      // Start recording
-      try {
-        await controller.startVideoRecording();
-        setState(() {
-          _isRecording = true;
-          _isRecordingPaused = false;
-        });
-      } catch (e) {
-        debugPrint('Error starting recording: $e');
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to start recording: $e')),
-          );
+          _showMessage('Saving video…');
+          _showSaveResult(await _recordings.save(file));
+        } else if (shouldSave == false) {
+          await _recordings.discard(file);
         }
       }
+    } catch (e) {
+      debugPrint('Error saving recording: $e');
+      _showMessage('Could not save the video. It is kept in the app.');
+    } finally {
+      _isReviewing = false;
     }
+  }
+
+  void _showSaveResult(SaveResult result) {
+    if (!mounted) return;
+    final String text;
+    if (!result.saved) {
+      text =
+          'Could not save the video. Check your free space and photo '
+          'permission. It is kept in the app and you will be asked again.';
+    } else {
+      text = result.inGallery
+          ? 'Saved! Look in your Gallery or Photos app, with your camera '
+                'videos.'
+          : 'Saved to the Downloads folder!\n${result.downloadPath}';
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Expanded(child: Text(text)),
+              IconButton(
+                icon: const Icon(Icons.share),
+                color: Colors.blueAccent,
+                onPressed: () {
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  Share.shareXFiles([
+                    XFile(result.file.path),
+                  ], text: 'My Kind Teleprompter Video');
+                },
+              ),
+            ],
+          ),
+          duration: const Duration(seconds: 8),
+        ),
+      );
   }
 
   Future<void> _togglePauseRecording() async {
     final controller = _cameraController;
-    if (controller == null ||
-        !controller.value.isInitialized ||
-        !_isRecording) {
-      return;
-    }
+    if (_isRecorderBusy || !_isRecording || controller == null) return;
 
+    _isRecorderBusy = true;
     try {
       if (_isRecordingPaused) {
         await controller.resumeVideoRecording();
-        setState(() => _isRecordingPaused = false);
+        _isRecordingPaused = false;
       } else {
         await controller.pauseVideoRecording();
-        setState(() => _isRecordingPaused = true);
+        _isRecordingPaused = true;
       }
     } catch (e) {
       debugPrint('Error pausing/resuming recording: $e');
+      _showMessage('Could not pause or resume: $e');
+    } finally {
+      _isRecorderBusy = false;
+      if (mounted) setState(() {});
     }
+  }
+
+  void _runCommand(VoiceCommand command) {
+    // Reading the command aloud as part of the script is not a command.
+    if (_tracker.justRead('loving kindness ${command.name}')) return;
+    _tracker.ignoreHeard();
+    if (_isReviewing) return;
+    switch (command) {
+      case VoiceCommand.start:
+        if (!_isRecording) {
+          _toggleRecording();
+        } else if (_isRecordingPaused) {
+          _togglePauseRecording();
+        }
+      case VoiceCommand.stop:
+        if (_isRecording) _toggleRecording();
+      case VoiceCommand.pause:
+        if (_isRecording && !_isRecordingPaused) _togglePauseRecording();
+      case VoiceCommand.resume:
+        if (_isRecording && _isRecordingPaused) _togglePauseRecording();
+    }
+  }
+
+  /// Finishes the recording before the camera is given up, so it is not lost.
+  void _stopForBackground() {
+    _backgroundStop ??= () async {
+      await _finishRecording();
+      _releaseCamera();
+      _backgroundStop = null;
+    }();
+  }
+
+  void _releaseCamera() {
+    _cameraController?.dispose();
+    _cameraController = null;
+    if (mounted) setState(() {});
   }
 
   Future<void> _toggleAeAfLock() async {
@@ -670,153 +737,46 @@ class _PrompterScreenState extends State<PrompterScreen>
   }
 
   Future<void> _initSpeech() async {
-    await _speechService.initialize(language: _settings.speechLanguage);
+    _speechService.onTranscript = _followSpeech;
+    await _speechService.initialize(
+      language: _settings.speechLanguage,
+      phrases: SpeechVocabulary.phrases(widget.script.content),
+    );
+  }
 
-    _speechService.recognizedTextNotifier.addListener(() {
-      if (!mounted) return;
+  /// Moves the script to follow what the reader is saying.
+  void _followSpeech(String transcript, bool isFinal) {
+    if (!mounted) return;
+    final previousMatch = _tracker.lastMatchedIndex;
+    _tracker.update(
+      transcript,
+      isFinal: isFinal,
+      lookahead: _settings.lookaheadWords,
+      strictness: _settings.matchStrictness,
+    );
+    final command = _commands.update(transcript, isFinal: isFinal);
+    if (command != null) _runCommand(command);
 
-      String transcript = _speechService.recognizedTextNotifier.value;
-
-      // Script-side ignore prefix (unchanged – keeps highlighting stable)
-      if (_ignoredTranscriptPrefix.isNotEmpty) {
-        if (transcript.startsWith(_ignoredTranscriptPrefix)) {
-          transcript = transcript.substring(_ignoredTranscriptPrefix.length);
-        } else {
-          _ignoredTranscriptPrefix = '';
-        }
-      }
-
-      // Clean spoken words
-      final spokenWords = transcript
-          .trim()
-          .toLowerCase()
-          .split(RegExp(r'\s+'))
-          .where((w) => w.isNotEmpty)
-          .map(
-            (w) =>
-                w.replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]', unicode: true), ''),
-          )
-          .where((w) => w.isNotEmpty)
-          .toList();
-
-      if (spokenWords.isEmpty) return;
-
-      // ────────────────────────────────────────────────
-      // COMMAND DETECTION (simple recent-window version)
-      // ────────────────────────────────────────────────
-      // Look only at the last 8 words – enough for the longest command
-      // ────────────────────────────────────────────────
-      // COMMAND DETECTION
-      // ────────────────────────────────────────────────
-      final recent = spokenWords.length > 6
-          ? spokenWords.sublist(spokenWords.length - 6)
-          : spokenWords;
-      final recentJoined = recent.join(' ');
-
-      final now = DateTime.now();
-      final canFire =
-          _lastCommandTime == null ||
-          now.difference(_lastCommandTime!).inMilliseconds > _commandCooldownMs;
-
-      if (canFire) {
-        void tryCommand(String phrase, VoidCallback action) {
-          if (recentJoined.contains(phrase) && phrase != _lastExecutedCommand) {
-            _lastCommandTime = now;
-            _lastExecutedCommand = phrase;
-            _ignoredTranscriptPrefix =
-                _speechService.recognizedTextNotifier.value;
-            action();
-          }
-        }
-
-        // Start / Resume
-        tryCommand('loving kindness start', () {
-          if (!_isRecording) {
-            _toggleRecording();
-          } else if (_isRecordingPaused) {
-            _togglePauseRecording();
-          }
-        });
-
-        // Stop
-        tryCommand('loving kindness stop', () {
-          if (_isRecording) _toggleRecording();
-        });
-
-        // Pause (with common mis-hearings of “pause”)
-        if (recentJoined.contains('loving kindness pause') ||
-            recentJoined.contains('loving kindness pose') ||
-            recentJoined.contains('loving kindness paws') ||
-            recentJoined.contains('loving kindness posts') ||
-            recentJoined.contains('loving kindness force')) {
-          if (_isRecording && !_isRecordingPaused) {
-            _lastCommandTime = now;
-            _lastExecutedCommand = 'loving kindness pause';
-            _ignoredTranscriptPrefix =
-                _speechService.recognizedTextNotifier.value;
-            _togglePauseRecording();
-          }
-        }
-
-        // Resume
-        tryCommand('loving kindness resume', () {
-          if (_isRecording && _isRecordingPaused) _togglePauseRecording();
-        });
-      }
-      // ────────────────────────────────────────────────
-      // SCRIPT WORD MATCHING (completely unchanged)
-      // ────────────────────────────────────────────────
-      final lookahead = _settings.lookaheadWords;
-      final matchWordsList = spokenWords.length > lookahead
-          ? spokenWords.sublist(spokenWords.length - lookahead)
-          : spokenWords;
-
-      final newIndex = _speechService.matchWords(
-        matchWordsList,
-        _scriptWords,
-        _currentWordIndex,
-        _settings.lookaheadWords,
-        _settings.matchStrictness,
-      );
-
-      if (newIndex > _currentWordIndex) {
-        setState(() {
-          _currentWordIndex = newIndex;
-        });
-        _scrollToCurrentWord();
-      }
-    });
+    if (_tracker.currentIndex != _currentWordIndex ||
+        _tracker.lastMatchedIndex != previousMatch) {
+      setState(() => _currentWordIndex = _tracker.currentIndex);
+      _scrollToCurrentWord();
+    }
   }
 
   void _startVoiceTracking() {
     _pauseAutoScroll();
 
-    final uniqueWords = _scriptWords
-        .map((w) => w.clean.toLowerCase())
-        .where((w) => w.isNotEmpty)
-        .toSet()
-        .toList();
-
-    // Add voice commands to vocabulary so the engine can recognize them!
-    uniqueWords.addAll([
-      'loving',
-      'kindness',
-      'start',
-      'stop',
-      'pause',
-      'resume',
-    ]);
-
-    final biasString = uniqueWords.join(' ');
-
     _speechService.startListening(
       language: _settings.speechLanguage,
-      biasString: biasString,
+      phrases: SpeechVocabulary.phrases(widget.script.content),
     );
   }
 
   void _stopVoiceTracking() {
     _speechService.stopListening();
+    _tracker.endUtterance();
+    _commands.reset();
   }
 
   void _scrollToCurrentWord({bool force = false}) {
@@ -892,18 +852,37 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
-      // Release camera for other apps (like Native Camera / Facebook) when entering PiP/Background
-      _cameraController?.dispose();
-      _cameraController = null;
-      if (mounted) setState(() {});
-    } else if (state == AppLifecycleState.resumed) {
-      // Re-initialize camera when coming back to the app
-      if (_cameraController == null) {
-        _initCamera();
-      }
+    switch (state) {
+      case AppLifecycleState.inactive:
+        // Also sent for the notification shade, which must not end a recording.
+        if (_isInBackground || _isLoading) return;
+        if (_isRecording || _isRecorderBusy) return;
+        // Release camera for other apps (like Native Camera / Facebook)
+        _releaseCamera();
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        _isInBackground = true;
+        if (_backgroundStop != null || _isRecorderBusy) return;
+        if (_isRecording) {
+          _stopForBackground();
+        } else {
+          _releaseCamera();
+        }
+      case AppLifecycleState.resumed:
+        _isInBackground = false;
+        _returnToApp();
+      case AppLifecycleState.detached:
+        break;
     }
+  }
+
+  Future<void> _returnToApp() async {
+    final stopping = _backgroundStop;
+    if (stopping != null) await stopping;
+    if (!mounted || _isLoading || _isInBackground) return;
+    // Re-initialize camera when coming back to the app
+    if (_cameraController == null && _cameraMode != 'off') await _initCamera();
+    await _reviewUnsaved();
   }
 
   /// Build a RichText widget for a paragraph with word-level highlighting.
@@ -926,7 +905,7 @@ class _PrompterScreenState extends State<PrompterScreen>
           : FontWeight.normal;
 
       int highlightIndex =
-          _speechService.lastMatchedWordIndex ?? _currentWordIndex;
+          _tracker.lastMatchedIndex ?? _currentWordIndex;
 
       if (!_settings.highlightCurrentWord) {
         color = Color(_settings.textColorHex);
@@ -948,10 +927,7 @@ class _PrompterScreenState extends State<PrompterScreen>
           final tapY = details.globalPosition.dy;
           setState(() {
             _currentWordIndex = idx;
-            _ignoredTranscriptPrefix =
-                _speechService.recognizedTextNotifier.value;
-            _lastExecutedCommand = ''; // ← add this
-            _speechService.resetMatchState();
+            _tracker.jumpTo(idx);
           });
           _scrollToCurrentWord(force: true);
         },
@@ -1043,13 +1019,22 @@ class _PrompterScreenState extends State<PrompterScreen>
       );
     }
 
-    if (Platform.isIOS) {
-      return Builder(builder: (context) => _buildMainUI(context));
-    }
+    final Widget screen = Platform.isIOS
+        ? Builder(builder: (context) => _buildMainUI(context))
+        : PipWidget(
+            pipChild: Builder(builder: (context) => _buildPipUI(context)),
+            child: Builder(builder: (context) => _buildMainUI(context)),
+          );
 
-    return PipWidget(
-      pipChild: Builder(builder: (context) => _buildPipUI(context)),
-      child: Builder(builder: (context) => _buildMainUI(context)),
+    // Leaving while recording first stops and offers to save the video.
+    return PopScope(
+      canPop: !_isRecording,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _isRecorderBusy) return;
+        await _toggleRecording();
+        if (mounted && !_isRecording) Navigator.of(this.context).pop();
+      },
+      child: screen,
     );
   }
 
@@ -1302,7 +1287,7 @@ class _PrompterScreenState extends State<PrompterScreen>
                       backgroundColor: Colors.black54,
                       child: IconButton(
                         icon: const Icon(Icons.arrow_back, color: Colors.white),
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () => Navigator.maybePop(context),
                       ),
                     ),
                     const SizedBox(width: 8),

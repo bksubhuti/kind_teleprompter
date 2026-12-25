@@ -1,15 +1,24 @@
 package org.americanmonk.kindteleprompter
 
+import android.content.ContentValues
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.IOException
+import kotlin.concurrent.thread
 import cl.puntito.simple_pip_mode.PipCallbackHelperActivityWrapper
 
 class MainActivity: PipCallbackHelperActivityWrapper() {
     private val CHANNEL = "org.americanmonk.kindteleprompter/audio_devices"
+    private val RECORDINGS_CHANNEL = "org.americanmonk.kindteleprompter/recordings"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -26,6 +35,52 @@ class MainActivity: PipCallbackHelperActivityWrapper() {
                     result.notImplemented()
                 }
             }
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, RECORDINGS_CHANNEL).setMethodCallHandler { call, result ->
+            val path = call.argument<String>("path")
+            if (call.method != "saveVideo" || path == null) {
+                result.notImplemented()
+            } else {
+                thread {
+                    val saved = try {
+                        saveVideo(path)
+                    } catch (e: Exception) {
+                        Log.e("KindTeleprompter", "Saving video failed", e)
+                        false
+                    }
+                    runOnUiThread { result.success(saved) }
+                }
+            }
+        }
+    }
+
+    /** Copies a video beside the phone's own camera videos. True only if every byte arrived. */
+    private fun saveVideo(path: String): Boolean {
+        // Older Android needs a storage permission; Downloads is used instead.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+
+        val source = File(path)
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, source.name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/Camera")
+            put(MediaStore.Video.Media.DATE_TAKEN, System.currentTimeMillis())
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val uri = contentResolver.insert(collection, values) ?: return false
+        try {
+            val output = contentResolver.openOutputStream(uri) ?: throw IOException("No output")
+            val copied = output.use { out -> source.inputStream().use { it.copyTo(out) } }
+            if (copied != source.length()) throw IOException("Only $copied bytes copied")
+            val ready = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+            if (contentResolver.update(uri, ready, null, null) != 1) throw IOException("Not published")
+            return true
+        } catch (e: Exception) {
+            Log.e("KindTeleprompter", "Saving video failed", e)
+            contentResolver.delete(uri, null, null)
+            return false
         }
     }
 

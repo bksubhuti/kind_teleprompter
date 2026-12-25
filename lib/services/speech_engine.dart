@@ -12,11 +12,18 @@ abstract class SpeechEngine {
   bool get isAvailable;
   double get soundLevel;
 
-  Function(String transcript)? onSpeechResult;
+  /// The whole transcript of the current utterance, re-sent as it is revised.
+  Function(String transcript, bool isFinal)? onSpeechResult;
   Function(double soundLevel)? onSoundLevelChange;
 
-  Future<bool> initialize({String language = 'en-us', String? biasString});
-  Future<void> startListening({String language = 'en-us', String? biasString});
+  Future<bool> initialize({
+    String language = 'en-us',
+    List<String> phrases = const [],
+  });
+  Future<void> startListening({
+    String language = 'en-us',
+    List<String> phrases = const [],
+  });
   Future<void> stopListening();
 }
 
@@ -54,7 +61,7 @@ class VoskSpeechEngine implements SpeechEngine {
   double get soundLevel => 0.0; // Vosk doesn't provide sound level directly
 
   @override
-  Function(String transcript)? onSpeechResult;
+  Function(String transcript, bool isFinal)? onSpeechResult;
 
   @override
   Function(double soundLevel)? onSoundLevelChange;
@@ -62,7 +69,7 @@ class VoskSpeechEngine implements SpeechEngine {
   @override
   Future<bool> initialize({
     String language = 'en-us',
-    String? biasString,
+    List<String> phrases = const [],
   }) async {
     if (_isUnsupported) {
       print('Vosk is not supported on this platform.');
@@ -115,16 +122,8 @@ class VoskSpeechEngine implements SpeechEngine {
       if (kDebugMode) print('Vosk model path resolved: $modelPath');
       _model = await _vosk.createModel(modelPath);
 
-      List<String>? grammar;
-      if (biasString != null && biasString.isNotEmpty) {
-        grammar = biasString
-            .toLowerCase()
-            .split(RegExp(r'\s+'))
-            .where((w) => w.isNotEmpty)
-            .toSet()
-            .toList();
-        grammar.add('[unk]');
-      }
+      // Listen only for words in the script. "[unk]" stands for all others.
+      final grammar = phrases.isEmpty ? null : [...phrases, '[unk]'];
 
       _recognizer = await _vosk.createRecognizer(
         model: _model!,
@@ -159,7 +158,7 @@ class VoskSpeechEngine implements SpeechEngine {
           final Map<String, dynamic> data = jsonDecode(partialJson as String);
           final String partial = data['partial'] ?? '';
           if (partial.trim().isNotEmpty) {
-            _emitRecognizedWords(partial);
+            onSpeechResult?.call(partial.trim(), false);
           }
         } catch (_) {}
       });
@@ -168,9 +167,7 @@ class VoskSpeechEngine implements SpeechEngine {
         try {
           final Map<String, dynamic> data = jsonDecode(resultJson as String);
           final String text = data['text'] ?? '';
-          if (text.trim().isNotEmpty) {
-            _emitRecognizedWords(text);
-          }
+          onSpeechResult?.call(text.trim(), true);
         } catch (_) {}
       });
 
@@ -186,10 +183,10 @@ class VoskSpeechEngine implements SpeechEngine {
   @override
   Future<void> startListening({
     String language = 'en-us',
-    String? biasString,
+    List<String> phrases = const [],
   }) async {
     if (!_isAvailable) {
-      bool ok = await initialize(language: language, biasString: biasString);
+      bool ok = await initialize(language: language, phrases: phrases);
       if (!ok) return;
     }
 
@@ -202,23 +199,6 @@ class VoskSpeechEngine implements SpeechEngine {
       if (kDebugMode) print('Vosk start listening error: $e');
       _isListening = false;
     }
-  }
-
-  void _emitRecognizedWords(String text) {
-    final spokenWords = text
-        .trim()
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-
-    if (spokenWords.isEmpty) return;
-
-    final last5 = spokenWords.length > 5
-        ? spokenWords.sublist(spokenWords.length - 5)
-        : spokenWords;
-
-    onSpeechResult?.call(last5.join(' '));
   }
 
   @override

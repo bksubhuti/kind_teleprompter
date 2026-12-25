@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'speech_engine.dart';
+import 'speech_vocabulary.dart';
 
 /// Online/System implementation of the SpeechEngine using Apple/Google native STT.
 class SystemSpeechEngine implements SpeechEngine {
@@ -23,7 +24,7 @@ class SystemSpeechEngine implements SpeechEngine {
   double get soundLevel => 0.0; // Can be added via onSoundLevelChange if supported
 
   @override
-  Function(String transcript)? onSpeechResult;
+  Function(String transcript, bool isFinal)? onSpeechResult;
 
   @override
   Function(double soundLevel)? onSoundLevelChange;
@@ -31,7 +32,7 @@ class SystemSpeechEngine implements SpeechEngine {
   @override
   Future<bool> initialize({
     String language = 'en-US',
-    String? biasString,
+    List<String> phrases = const [],
   }) async {
     if (_isAvailable) return true;
     _currentLanguage = _mapLanguageToSystem(language);
@@ -62,27 +63,21 @@ class SystemSpeechEngine implements SpeechEngine {
   @override
   Future<void> startListening({
     String language = 'en-us',
-    String? biasString,
+    List<String> phrases = const [],
   }) async {
     _currentLanguage = _mapLanguageToSystem(language);
     _isListeningRequested = true;
 
     if (!_isAvailable) {
-      bool ok = await initialize(
-        language: _currentLanguage,
-        biasString: biasString,
-      );
+      bool ok = await initialize(language: _currentLanguage, phrases: phrases);
       if (!ok) return;
     }
 
-    if (biasString != null && biasString.isNotEmpty) {
+    if (phrases.isNotEmpty) {
       try {
-        final List<String> biasList = biasString
-            .toLowerCase()
-            .split(RegExp(r'\s+'))
-            .where((w) => w.isNotEmpty)
-            .toList();
-        await _speechToText.setBiasStrings(biasList);
+        await _speechToText.setBiasStrings(
+          SpeechVocabulary.appleHints(phrases),
+        );
       } catch (e) {
         if (kDebugMode) print('Failed to set bias strings: $e');
       }
@@ -95,10 +90,15 @@ class SystemSpeechEngine implements SpeechEngine {
     if (!_isAvailable || !_isListeningRequested) return;
 
     if (!_speechToText.isListening) {
+      // Every session starts a new transcript, even if the last had no final.
+      onSpeechResult?.call('', true);
       _speechToText.listen(
         onResult: (result) {
           if (result.recognizedWords.isNotEmpty) {
-            _emitRecognizedWords(result.recognizedWords);
+            onSpeechResult?.call(
+              result.recognizedWords.trim(),
+              result.finalResult,
+            );
           }
         },
         listenOptions: SpeechListenOptions(
@@ -141,24 +141,6 @@ class SystemSpeechEngine implements SpeechEngine {
         }
       });
     }
-  }
-
-  void _emitRecognizedWords(String text) {
-    final spokenWords = text
-        .trim()
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-
-    if (spokenWords.isEmpty) return;
-
-    // We only need the last few words for matching lookahead and UI display
-    final last15 = spokenWords.length > 15
-        ? spokenWords.sublist(spokenWords.length - 15)
-        : spokenWords;
-
-    onSpeechResult?.call(last15.join(' '));
   }
 
   @override
