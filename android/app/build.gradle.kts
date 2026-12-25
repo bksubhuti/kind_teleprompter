@@ -43,6 +43,10 @@ android {
         jniLibs {
             excludes.add("**/x86/**")
             excludes.add("**/x86_64/**")
+            // From DataStore (via shared_preferences_android). Google Play flags
+            // it for 16 KB devices. It serves only multi-process DataStore; the
+            // app uses SharedPreferences.getInstance(), which never loads it.
+            excludes.add("**/libdatastore_shared_counter.so")
         }
     }
 

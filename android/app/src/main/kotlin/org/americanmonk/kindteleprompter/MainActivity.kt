@@ -1,9 +1,12 @@
 package org.americanmonk.kindteleprompter
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -39,7 +42,9 @@ class MainActivity: PipCallbackHelperActivityWrapper() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, RECORDINGS_CHANNEL).setMethodCallHandler { call, result ->
             val path = call.argument<String>("path")
-            if (call.method != "saveVideo" || path == null) {
+            if (call.method == "needsStoragePermission") {
+                result.success(needsStoragePermission())
+            } else if (call.method != "saveVideo" || path == null) {
                 result.notImplemented()
             } else {
                 thread {
@@ -57,10 +62,9 @@ class MainActivity: PipCallbackHelperActivityWrapper() {
 
     /** Copies a video beside the phone's own camera videos. True only if every byte arrived. */
     private fun saveVideo(path: String): Boolean {
-        // Older Android needs a storage permission; Downloads is used instead.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-
         val source = File(path)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return saveVideoLegacy(source)
+
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, source.name)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -80,6 +84,29 @@ class MainActivity: PipCallbackHelperActivityWrapper() {
         } catch (e: Exception) {
             Log.e("KindTeleprompter", "Saving video failed", e)
             contentResolver.delete(uri, null, null)
+            return false
+        }
+    }
+
+    private fun needsStoragePermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+
+    /** Android 9 and older write to the Camera folder directly. */
+    @Suppress("DEPRECATION")
+    private fun saveVideoLegacy(source: File): Boolean {
+        if (needsStoragePermission()) return false
+        val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Camera")
+        val target = File(folder, source.name)
+        try {
+            folder.mkdirs()
+            source.copyTo(target, overwrite = true)
+            if (target.length() != source.length()) throw IOException("Incomplete copy")
+            MediaScannerConnection.scanFile(this, arrayOf(target.path), arrayOf("video/mp4"), null)
+            return true
+        } catch (e: IOException) {
+            Log.e("KindTeleprompter", "Saving video failed", e)
+            target.delete()
             return false
         }
     }

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:gallery_saver_plus/gallery_saver.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class SaveResult {
   const SaveResult({
@@ -76,6 +77,11 @@ class RecordingStore {
     var inGallery = false;
     try {
       if (Platform.isAndroid) {
+        // Only Android 9 and older ask for this.
+        if (await _channel.invokeMethod<bool>('needsStoragePermission') ??
+            false) {
+          await Permission.storage.request();
+        }
         // gallery_saver_plus reports success on Android even when it fails.
         final result = await _channel.invokeMethod<bool>('saveVideo', {
           'path': file.path,

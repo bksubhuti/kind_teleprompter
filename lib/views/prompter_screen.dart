@@ -16,6 +16,8 @@ import '../services/speech_vocabulary.dart';
 import '../services/voice_command_detector.dart';
 import '../services/external_mic_service.dart';
 import '../widgets/control_bar.dart';
+import '../widgets/recording_badge.dart';
+import '../widgets/script_view.dart';
 import '../widgets/speech_indicator.dart';
 import '../widgets/grid_overlay_painter.dart';
 
@@ -31,7 +33,7 @@ class PrompterScreen extends StatefulWidget {
 class _PrompterScreenState extends State<PrompterScreen>
     with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
-  final GlobalKey _activeWordKey = GlobalKey();
+  List<GlobalKey> _wordKeys = [];
   SpeechService _speechService = SpeechService();
   final ExternalMicService _externalMicService = ExternalMicService();
 
@@ -50,9 +52,11 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   // Word-level tracking (VoicePrompter approach)
   List<ScriptWord> _scriptWords = [];
-  List<String> _paragraphs = []; // For display grouping
   ScriptTracker _tracker = ScriptTracker(const []);
-  int _currentWordIndex = 0;
+  final ValueNotifier<ReadingPosition> _position = ValueNotifier((
+    current: 0,
+    highlight: 0,
+  ));
 
   // Camera tracking
   List<CameraDescription> _cameras = [];
@@ -68,6 +72,7 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   final VoiceCommandDetector _commands = VoiceCommandDetector();
   final RecordingStore _recordings = RecordingStore();
+  final Stopwatch _recordedTime = Stopwatch();
   bool _isRecorderBusy = false; // The camera is still starting or stopping.
   bool _isReviewing = false; // The save/delete question is open.
   bool _isInBackground = false;
@@ -130,13 +135,25 @@ class _PrompterScreenState extends State<PrompterScreen>
   void _parseScript() {
     _scriptWords = ScriptWord.parseScript(widget.script.content);
     _tracker = ScriptTracker(_scriptWords);
+    _wordKeys = List.generate(_scriptWords.length, (_) => GlobalKey());
+    _showPosition();
+  }
 
-    // Build paragraph list for display
-    final rawLines = widget.script.content.split('\n');
-    _paragraphs = rawLines.where((l) => l.trim().isNotEmpty).toList();
-    if (_paragraphs.isEmpty) {
-      _paragraphs = [widget.script.content];
-    }
+  /// Shows the tracker's position. Returns whether it changed.
+  bool _showPosition() {
+    final before = _position.value;
+    final current = _tracker.currentIndex;
+    _position.value = (
+      current: current,
+      highlight: _tracker.lastMatchedIndex ?? current,
+    );
+    return _position.value != before;
+  }
+
+  void _onWordTap(int index) {
+    _tracker.jumpTo(index);
+    _showPosition();
+    _scrollToCurrentWord(force: true);
   }
 
   Future<void> _loadSettingsAndInit() async {
@@ -468,6 +485,9 @@ class _PrompterScreenState extends State<PrompterScreen>
       );
       _isRecording = true;
       _isRecordingPaused = false;
+      _recordedTime
+        ..reset()
+        ..start();
     } catch (e) {
       debugPrint('Error starting recording: $e');
       _showMessage('Failed to start recording: $e');
@@ -500,6 +520,7 @@ class _PrompterScreenState extends State<PrompterScreen>
       _isRecorderBusy = false;
       _isRecording = false;
       _isRecordingPaused = false;
+      _recordedTime.stop();
       if (mounted) setState(() {});
     }
   }
@@ -595,9 +616,11 @@ class _PrompterScreenState extends State<PrompterScreen>
     try {
       if (_isRecordingPaused) {
         await controller.resumeVideoRecording();
+        _recordedTime.start();
         _isRecordingPaused = false;
       } else {
         await controller.pauseVideoRecording();
+        _recordedTime.stop();
         _isRecordingPaused = true;
       }
     } catch (e) {
@@ -747,7 +770,6 @@ class _PrompterScreenState extends State<PrompterScreen>
   /// Moves the script to follow what the reader is saying.
   void _followSpeech(String transcript, bool isFinal) {
     if (!mounted) return;
-    final previousMatch = _tracker.lastMatchedIndex;
     _tracker.update(
       transcript,
       isFinal: isFinal,
@@ -757,11 +779,7 @@ class _PrompterScreenState extends State<PrompterScreen>
     final command = _commands.update(transcript, isFinal: isFinal);
     if (command != null) _runCommand(command);
 
-    if (_tracker.currentIndex != _currentWordIndex ||
-        _tracker.lastMatchedIndex != previousMatch) {
-      setState(() => _currentWordIndex = _tracker.currentIndex);
-      _scrollToCurrentWord();
-    }
+    if (_showPosition()) _scrollToCurrentWord();
   }
 
   void _startVoiceTracking() {
@@ -781,10 +799,13 @@ class _PrompterScreenState extends State<PrompterScreen>
 
   void _scrollToCurrentWord({bool force = false}) {
     if (_scriptWords.isEmpty) return;
-    if (_currentWordIndex >= _scriptWords.length) return;
+    if (_position.value.current >= _scriptWords.length) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _activeWordKey.currentContext;
+      // The reader may have reached the end since this was scheduled.
+      final current = _position.value.current;
+      if (!mounted || current >= _wordKeys.length) return;
+      final ctx = _wordKeys[current].currentContext;
       if (ctx != null) {
         if (!force) {
           try {
@@ -847,6 +868,7 @@ class _PrompterScreenState extends State<PrompterScreen>
     _externalMicService.dispose();
     _cameraController?.dispose();
     _scrollController.dispose();
+    _position.dispose();
     super.dispose();
   }
 
@@ -885,72 +907,7 @@ class _PrompterScreenState extends State<PrompterScreen>
     await _reviewUnsaved();
   }
 
-  /// Build a RichText widget for a paragraph with word-level highlighting.
   Widget _buildScriptWrap({bool isPip = false}) {
-    List<Widget> children = [];
-
-    final double actualFontSize = _fontSize;
-
-    for (int idx = 0; idx < _scriptWords.length; idx++) {
-      final sw = _scriptWords[idx];
-
-      if (sw.isBreak) {
-        children.add(const SizedBox(width: double.infinity, height: 24.0));
-        continue;
-      }
-
-      Color color;
-      FontWeight weight = _settings.isBoldText
-          ? FontWeight.bold
-          : FontWeight.normal;
-
-      int highlightIndex =
-          _tracker.lastMatchedIndex ?? _currentWordIndex;
-
-      if (!_settings.highlightCurrentWord) {
-        color = Color(_settings.textColorHex);
-      } else {
-        if (sw.skip) {
-          color = Color(_settings.usedColorHex);
-        } else if (idx < highlightIndex) {
-          color = Color(_settings.usedColorHex);
-        } else if (idx == highlightIndex) {
-          color = Color(_settings.highlightColorHex);
-        } else {
-          color = Color(_settings.textColorHex);
-        }
-      }
-
-      Widget wordWidget = GestureDetector(
-        onTapUp: (details) {
-          final screenHeight = MediaQuery.of(context).size.height;
-          final tapY = details.globalPosition.dy;
-          setState(() {
-            _currentWordIndex = idx;
-            _tracker.jumpTo(idx);
-          });
-          _scrollToCurrentWord(force: true);
-        },
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-          style: TextStyle(
-            fontSize: actualFontSize,
-            color: color,
-            fontWeight: weight,
-            height: 1.5,
-          ),
-          child: Text('${sw.word} '),
-        ),
-      );
-
-      if (idx == _currentWordIndex) {
-        wordWidget = Container(key: _activeWordKey, child: wordWidget);
-      }
-
-      children.add(wordWidget);
-    }
-
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
     final isLandscape = screenWidth > screenHeight;
@@ -978,7 +935,20 @@ class _PrompterScreenState extends State<PrompterScreen>
         bottom:
             screenHeight, // Dynamic bottom padding so last line can reach the anchor
       ),
-      child: Wrap(children: children),
+      child: RepaintBoundary(
+        child: ScriptView(
+          words: _scriptWords,
+          position: _position,
+          wordKeys: _wordKeys,
+          onWordTap: _onWordTap,
+          fontSize: _fontSize,
+          isBold: _settings.isBoldText,
+          highlight: _settings.highlightCurrentWord,
+          textColor: Color(_settings.textColorHex),
+          usedColor: Color(_settings.usedColorHex),
+          highlightColor: Color(_settings.highlightColorHex),
+        ),
+      ),
     );
   }
 
@@ -1272,6 +1242,19 @@ class _PrompterScreenState extends State<PrompterScreen>
                           ),
                         ),
                       ),
+                    ),
+                  ),
+                ),
+
+              // Recording time
+              if (_isRecording)
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 68,
+                  left: 12,
+                  child: IgnorePointer(
+                    child: RecordingBadge(
+                      time: _recordedTime,
+                      isPaused: _isRecordingPaused,
                     ),
                   ),
                 ),

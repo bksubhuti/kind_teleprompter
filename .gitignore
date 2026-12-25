@@ -48,3 +48,6 @@ VoicePrompter/
 _aab_check/
 exportvp/
 *.so
+
+# Rewritten by every Gradle build
+/android/build/

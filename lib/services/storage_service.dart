@@ -6,7 +6,17 @@ class StorageService {
   static const String _scriptsKey = 'prompter_scripts_list';
   static const String _settingsKey = 'prompter_settings_key';
   static const String _defaultScriptsVersionKey = 'default_scripts_version';
-  static const int _currentDefaultScriptsVersion = 2;
+  static const int _currentDefaultScriptsVersion = 3;
+
+  static const String _voiceCommandsText =
+      '3. Voice Commands: Control the camera hands-free! '
+      'Say "loving kindness", followed by start, stop, pause or resume. '
+      'Try it when you finish reading this script.';
+  static const String _voiceCommandsTextV2 =
+      '3. Voice Commands: Say "Loving Kindness Start", '
+      '"Loving Kindness Stop", "Loving Kindness Pause", or '
+      '"Loving Kindness Resume " while reading to control the camera '
+      'entirely hands-free!';
 
   static Future<List<Script>> loadScripts() async {
     final prefs = await SharedPreferences.getInstance();
@@ -18,7 +28,8 @@ class StorageService {
       Script(
         id: '1',
         title: '🎤 Welcome & Features Demo',
-        content: '''Welcome to Kind Teleprompter!
+        content:
+            '''Welcome to Kind Teleprompter!
 
 This teleprompter is designed to follow your spoken voice in real time as you record videos.
 
@@ -27,7 +38,7 @@ Simply read your script aloud! The completely offline voice tracking engine matc
 Available Features:
 1. Completely Offline Voice Tracking for privacy and reliability.
 2. Built-in Video Recorder with front and back camera support, and camera exposure locking.
-3. Voice Commands: Say "Loving Kindness Start", "Loving Kindness Stop", "Loving Kindness Pause", or "Loving Kindness Resume " while reading to control the camera entirely hands-free!
+$_voiceCommandsText
 4. Tap Navigation: Tap on any word in the teleprompter to instantly jump to that place in the script.
 5. Quick Script Creation: Kind Teleprompter accepts "shares"! Simply select any text from WhatsApp or other apps, tap "Share", and select Kind Teleprompter to automatically create a new script.
 6. Adjustable Video Resolution settings, Customizable text display, and Advanced voice tracking controls.
@@ -69,7 +80,23 @@ Start cultivating goodwill today—for yourself, for those you love, and for all
         .map((item) => Script.fromJson(item))
         .toList();
 
-    if (defaultScriptsVersion < _currentDefaultScriptsVersion) {
+    if (defaultScriptsVersion == 2) {
+      // Only this line changed, so leave the user's own edits alone.
+      final index = scripts.indexWhere((s) => s.id == '1');
+      if (index >= 0) {
+        scripts[index] = scripts[index].copyWith(
+          content: scripts[index].content.replaceFirst(
+            _voiceCommandsTextV2,
+            _voiceCommandsText,
+          ),
+        );
+        await saveScripts(scripts);
+      }
+      await prefs.setInt(
+        _defaultScriptsVersionKey,
+        _currentDefaultScriptsVersion,
+      );
+    } else if (defaultScriptsVersion < _currentDefaultScriptsVersion) {
       bool updated = false;
       for (final defaultScript in defaultScripts) {
         final index = scripts.indexWhere((s) => s.id == defaultScript.id);
