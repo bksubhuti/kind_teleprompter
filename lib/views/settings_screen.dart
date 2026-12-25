@@ -696,14 +696,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   onTap: () async {
                     final InAppReview inAppReview = InAppReview.instance;
-                    if (await inAppReview.isAvailable()) {
-                      inAppReview.requestReview();
-                    } else {
+                    try {
+                      await inAppReview.openStoreListing(appStoreId: '6796031402');
+                    } catch (e) {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Rating is not available on this device',
+                            'Could not open store listing',
                           ),
                         ),
                       );
